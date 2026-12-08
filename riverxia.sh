@@ -35,17 +35,15 @@ started programming at 7 and never stopped. competitive programming (USACO Plati
 
 ## around the site
 
-* https://blog.riverxia.sh - writeups, rants, build logs
+* https://togiferretferret.github.io/blog - writeups, rants, build logs
 
-* https://projects.riverxia.sh - things i made
+* https://togiferretferret.github.io/projects - things i made
 
-* https://uses.riverxia.sh - tools, languages, infra
+* https://togiferretferret.github.io/uses - tools, languages, infra
 
-* https://dots.riverxia.sh - hyprland rice + one-line installer (see the dots tab)
+* https://togiferretferret.github.io/dots - hyprland rice + one-line installer (see the dots tab)
 
-* https://guestbook.riverxia.sh - guestbook, open to everyone: curl -d name=you -d message=hi guestbook.riverxia.sh
-
-* https://paste.riverxia.sh - tiny text pastebin: echo hi | curl --data-binary @- paste.riverxia.sh'
+* https://togiferretferret.github.io/guestbook - guestbook'
 TEXT_1=''
 TEXT_2='## ctf teams
 
@@ -76,9 +74,9 @@ TEXT_3='## projects
 
 * aimrpg (in development) - indie game i'"'"'m lead dev on. someone else'"'"'s project, i run the dev side. stack: Go, Postgres [website: https://aimrpg.com] [steam: https://store.steampowered.com/app/4947810]
 
-* cctf.rs (2026) - CTFd rebuilt from scratch in Rust. hand-rolled SMTP/JWT, rhai scripting, per-team k8s instancing. stack: Rust, Kubernetes [repo: https://github.com/TogiFerretFerret/cctf.rs] [writeup: https://blog.riverxia.sh/cctf-rs]
+* cctf.rs (2026) - CTFd rebuilt from scratch in Rust. hand-rolled SMTP/JWT, rhai scripting, per-team k8s instancing. stack: Rust, Kubernetes [repo: https://github.com/TogiFerretFerret/cctf.rs] [writeup: https://togiferretferret.github.io/blog/cctf-rs]
 
-* Prosody Writer (2026) - realtime poetry editor: live stress, meter, rhyme, sound devices and form detection. an incremental DP over the full Prosodic library, so scansion never enumerates pronunciations. stack: Python, FastAPI, Prosodic, JavaScript [repo: https://github.com/TogiFerretFerret/prosody-writer] [writeup: https://blog.riverxia.sh/prosody-writer]
+* Prosody Writer (2026) - realtime poetry editor: live stress, meter, rhyme, sound devices and form detection. an incremental DP over the full Prosodic library, so scansion never enumerates pronunciations. stack: Python, FastAPI, Prosodic, JavaScript [repo: https://github.com/TogiFerretFerret/prosody-writer] [writeup: https://togiferretferret.github.io/blog/prosody-writer]
 
 * Personal Website (2026) - this site. static, no build framework. six subdomains, a curl-able terminal version of it, and a one-line dotfiles installer. stack: Python, HTML, CSS, Cloudflare Workers
 
@@ -88,7 +86,7 @@ TEXT_3='## projects
 
 * AI Vision Assistant (2025, wip) - real-time visual analysis assistant. stack: Python, TensorFlow, OpenCV
 
-* Neovim Dots (2025-2026, wip) - custom neovim config for speed and competitive programming. stack: Lua, Vimscript [repo: https://github.com/TogiFerretFerret/nvim-dots] [writeup: https://blog.riverxia.sh/nvim-is-the-goat]
+* Neovim Dots (2025-2026, wip) - custom neovim config for speed and competitive programming. stack: Lua, Vimscript [repo: https://github.com/TogiFerretFerret/nvim-dots] [writeup: https://togiferretferret.github.io/blog/nvim-is-the-goat]
 
 * Aluminum (HCHS Alt) (2025-2026, wip) - reverse engineered Blackbaud client. closed source. stack: Python, Flask, Node.js
 
@@ -128,7 +126,7 @@ TEXT_4='## desktop & shell
 * make - one command builds, checks, deploys and verifies everything'
 TEXT_5='## dots
 
-hyprland on apple silicon, built from scratch. gallery: https://dots.riverxia.sh
+hyprland on apple silicon, built from scratch. gallery: https://togiferretferret.github.io/dots
 
 ## install
 
@@ -165,8 +163,8 @@ P_SLUG=(all-my-dots nvim-is-the-goat bazel-buck2-and-the-rest deleted-14gb-from-
 P_DATE=(2026-10-25 2026-10-25 2026-10-25 2026-10-24 2026-10-24 2026-10-24 2026-10-24 2026-10-24 2026-10-24 2026-10-24 2026-10-24 2026-10-24 2026-10-21 2026-10-20 2026-10-20 2026-10-20 2026-10-20 2026-10-19 2026-10-07 2026-09-30 2026-09-30 2026-07-09 2026-07-05 2026-07-05 2026-06-29 2026-05-31 2026-05-09 2026-05-02 2026-03-26 2026-03-26 2026-03-26 2026-03-22 2026-01-16 2026-01-13 2026-01-06 2026-01-05)
 P_TITLE=('a tour of all my dots (the wacky parts)' 'neovim is the goat (a tour of my dots: 70 plugins and one casing script)' 'bazel vs buck2 vs scons vs cmake vs meson vs make (a tour of my regrets)' 'i deleted 14 gb from my vps in one sitting' 'i themed my webmail like geocities and the whole inbox went invisible' 'my website is a makefile now (and it 404'"'"'d itself once)' 'my email went out unsigned for 14 hours and nothing complained' 'cf: text editor' 'cf: points' 'cf: laboratory on pluto' 'cf: k-set tree' 'cf: ANDfinity' 'curl riverxia.sh | bash — a terminal version of my site, a dotfiles installer, and a pastebin' 'cf: tokitsukaze and permutations' 'cf: sanae and giant robot' 'cf: boboniu and jianghu' 'bromine-tui — my school'"'"'s lms in my terminal (in rust)' 'i self-host my email now (and every wrong turn i took)' 'prosody writer — a poetry editor that scans your verse as you type' 'cadmium — an mcp server so an ai can read my school'"'"'s lms' 'reversing my school'"'"'s lms login with mitmproxy' 'cctf.rs — i rebuilt ctfd from scratch in rust' 'misc: teagod staff wifi' 'crypto: baby zkp' 'crypto: needle in a multivariate (sekai ctf)' 'osint: oshit' 'from dusk till dawn 2026 quals' 'reversing kryptonplus: tearing apart a minecraft rat' 'how we built a self-hosted ctf platform (from scratch-ish)' 'web: brandkit studio' 'crypto: white rabbit' 'web: paper 2' 'random osu! adjacent shitpost' 'the most demented python line i have ever written (probably)' 'why c++ will never die (and why it shouldn'"'"'t!)' 'building a serverless, dynamic blog with pure html and js')
 P_TAGS=(dotfiles,linux,hyprland,quickshell,rice neovim,vim,lua,tooling,devops buildsystems,bazel,buck2,starlark,devops linux,docker,devops,sysadmin,disk css,roundcube,webdev,debugging,design webdev,make,cloudflare,devops,python email,postfix,dkim,debugging,devops 'competitive programming,strings,dp,editorial' 'competitive programming,segment tree,combinatorics,editorial' 'competitive programming,combinatorics,dp,editorial' 'competitive programming,trees,combinatorics,editorial' 'competitive programming,bitmasks,dsu,editorial' webdev,cloudflare,bash,dotfiles,writeup 'competitive programming,combinatorics,editorial' 'competitive programming,prefix sums,editorial' 'competitive programming,trees,dp,editorial' rust,tui,ratatui,writeup email,selfhosting,linux,devops,postfix python,nlp,poetry,algorithms,writeup python,mcp,ai,writeup reversing,mitmproxy,python,writeup rust,ctf,webdev,backend ctf,misc,writeup ctf,crypto,writeup ctf,crypto,writeup ctf,osint,writeup ctf,writeup reversing,malware,writeup ctf,infra,selfhost ctf,web,writeup ctf,crypto,writeup ctf,web,writeup 'shitpost,random,competitive programming,osu!,osu' 'lambda functions,python,school,code golf' 'cpp,rant,competitive programming,lambda functions' webdev,javascript,firebase,innovative)
-BLOG=https://blog.riverxia.sh
-SITE=https://riverxia.sh
+BLOG=https://togiferretferret.github.io/blog
+SITE=https://togiferretferret.github.io
 
 fetch() { if command -v curl >/dev/null 2>&1; then curl -fsSL "$1"; else wget -qO- "$1"; fi; }
 has_tty() { { : </dev/tty; } 2>/dev/null; }
