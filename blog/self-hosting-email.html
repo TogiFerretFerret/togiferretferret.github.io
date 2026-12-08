@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>i self-host my email now (and every wrong turn i took) - riverxia</title>
+<meta name="description" content="postfix, dovecot, rspamd, opendkim and roundcube on a cheap vps so i can have a real address on my own domain. the dns you actually need, and every dumb thing that broke on the way.">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>i self-host my email now (and every wrong turn i took)</h1><p class='dim'>2026-10-19 <a class='tag' href='/blog/?tag=email'>email</a> <a class='tag' href='/blog/?tag=selfhosting'>selfhosting</a> <a class='tag' href='/blog/?tag=linux'>linux</a> <a class='tag' href='/blog/?tag=devops'>devops</a> <a class='tag' href='/blog/?tag=postfix'>postfix</a></p><article class='box'><h1>self-hosting email</h1>
+<p>everyone on the internet will tell you "never self-host email." </p>
+<p>so naturally i did it. (im autism, we've been over this)</p>
+<p>i wanted <code>me@my-domain</code> instead of a school address or a random gmail, and a game i help build needs to send verification emails eventually anyway, so there was going to be a mail backend on a vps regardless. might as well let it hold my mailbox too.</p>
+<p>receiving mail is easy. <strong>sending</strong> mail is where it gets spicy, because you're not fighting software, you're fighting reputation. this is the log of how it went.</p>
+<p>(everything below uses <code>example.com</code> as a placeholder. no i'm not leaking my server, go away)</p>
+<blockquote>
+<p><strong>update (oct 24):</strong> i eventually took my own advice from the end of this post and moved my <em>outgoing</em> mail onto a <strong>cloudflare smtp relay</strong>. the whole story is in the update at the bottom.</p>
+</blockquote>
+<h2>the stack</h2>
+<ul>
+<li><strong>postfix</strong> — takes mail from the internet, sends mail out</li>
+<li><strong>dovecot</strong> — stores the mail, serves imap, does auth</li>
+<li><strong>opendkim</strong> — signs outgoing mail so people believe it's from you</li>
+<li><strong>rspamd</strong> (+ redis) — spam filtering</li>
+<li><strong>roundcube</strong> — webmail, in docker</li>
+<li><strong>certbot</strong> — tls certs, dns-01 challenge</li>
+<li><strong>fail2ban</strong> — because bots find port 25 in like an hour</li>
+</ul>
+<p>postfix was already on the box as a send-only relay for the game, so i extended it instead of ripping it out. one postfix, two jobs: verification emails from the game over localhost, and my actual mailbox over the internet.</p>
+<p>mailboxes are <em>virtual</em> users. one unix user (<code>vmail</code>) owns everything under <code>/var/vmail</code> and the accounts live in a flat password file. no unix account per mailbox. for a personal server this is plenty.</p>
+<h2>the dns you actually need</h2>
+<p>this is the part that decides whether gmail puts you in the inbox or the bin. all of these matter:</p>
+<pre class="codehilite"><code>mail.example.com.            A      &lt;server ip&gt;        # NOT proxied
+example.com.                 MX 10  mail.example.com.
+example.com.                 TXT    &quot;v=spf1 mx -all&quot;
+mail.example.com.            TXT    &quot;v=spf1 a -all&quot;    # spf for the helo name too
+mail._domainkey.example.com. TXT    &quot;v=DKIM1; h=sha256; k=rsa; p=&lt;public key&gt;&quot;
+_dmarc.example.com.          TXT    &quot;v=DMARC1; p=quarantine; adkim=r; aspf=r&quot;
+_imaps._tcp.example.com.     SRV    0 1 993 mail.example.com.
+_submissions._tcp.example.com. SRV  0 1 465 mail.example.com.
+</code></pre>
+
+<p>plus <strong>reverse dns</strong> (PTR) on the server's ip, which you set at your vps provider, not in your zone. that one bites later, keep reading.</p>
+<p>do not put the mail hostname behind a cdn proxy. smtp is not http. (cloudflare, i love you, but no)</p>
+<h2>setup, short version</h2>
+<ul>
+<li><strong>tls cert.</strong> ports 80/443 on my box were already taken, so http validation was out. dns-01 through certbot's cloudflare plugin needs no ports at all. i made an api token that can <em>only</em> edit dns for that one zone, so if it leaks off the server it can't do much.</li>
+<li><strong>dkim.</strong> <code>opendkim-genkey -b 2048 -s mail -d example.com</code>, publish the public half in dns, point opendkim's <code>KeyTable</code> and <code>SigningTable</code> at the private half. keep the old domain's key working while you add the new one.</li>
+<li><strong>dovecot.</strong> imap over tls only (993). no plain imap, no pop. it also does auth for postfix over a unix socket and delivers mail via lmtp.</li>
+<li><strong>postfix.</strong> the important knobs:</li>
+</ul>
+<pre class="codehilite"><code>virtual_mailbox_domains = example.com
+virtual_transport       = lmtp:unix:private/dovecot-lmtp
+smtpd_tls_auth_only     = yes
+smtpd_sasl_type         = dovecot
+smtpd_sasl_path         = private/auth
+</code></pre>
+
+<p>plus two extra listeners in <code>master.cf</code>, submission (587, starttls) and smtps (465), both requiring a login. port 25 is for server-to-server delivery only.</p>
+<ul>
+<li><strong>spam.</strong> rspamd runs as a milter in front of opendkim. score over 6 gets flagged, over 15 gets rejected outright, and a one-line sieve rule files the flagged stuff into Junk. mail <em>i</em> send through submission skips rspamd and just gets signed.</li>
+<li><strong>webmail.</strong> roundcube in a container bound to localhost, behind the reverse proxy i already had. it talks to dovecot and postfix over tls like any other client. i also made it look like a 1997 geocities page, because of course i did.</li>
+</ul>
+<h2>everything that went wrong</h2>
+<p><strong>dovecot 2.4 is a different config language.</strong> every guide online is for 2.3. variables are <code>%{user | domain}</code> now, <code>mail_plugins</code> is a block of <code>name = yes</code>, and writing a <code>mailbox X { ... }</code> on one line is a syntax error. <code>doveconf -n</code> is your friend. </p>
+<p><strong>opendkim refused my key.</strong> it runs as root here and decided the key directory was "not secure" because another user owned it, so it tempfailed <em>every message</em>. the log line was extremely clear. i just hadn't read it yet. fix was <code>chown -R root:root</code>.</p>
+<p><strong>i pasted <code>p=</code> twice into the dkim record.</strong> public key records look like <code>p=MIIB...</code>. my script stripped the prefix, then i added it back, so it was <code>p=p=MIIB...</code>. <code>opendkim-testkey</code> said "key missing" and i stared at it for a while. always run the tester, don't trust your eyes.</p>
+<p><strong>greylisting made a normal email say "try again later".</strong> rspamd's greylist is on by default. fine in theory, but i don't want my <em>own</em> first message to wait around. off.</p>
+<p><strong>let's encrypt flaked once.</strong> "networking error looking up TXT during secondary validation." retried with a longer propagation wait and it went through. </p>
+<p><strong>my router remembered the domain didn't exist.</strong> i looked up the new hostname <em>before</em> making the record, and my resolver cached the NXDOMAIN. everything worked on the server and was unreachable from my own laptop for like 20 minutes. if it works from a public resolver but not from you, that's why.</p>
+<p><strong>webmail could read but not send.</strong> roundcube wasn't logging in to smtp, so postfix correctly said "Client host rejected." it needs <code>smtp_user = '%u'</code> and <code>smtp_pass = '%p'</code>. (postfix was right, i was wrong. as usual.)</p>
+<p><strong>fail2ban will ban your own webmail.</strong> roundcube logs in from the docker bridge address, so a few wrong passwords bans the container. add the docker range to <code>ignoreip</code>.</p>
+<p><strong>and then: spam. of course spam.</strong> my first test to gmail landed in the spam folder. spf, dkim, and dmarc all passed, so what was wrong? the reverse dns. my server introduced itself as <code>mail.example.com</code> but the ip's PTR record said something else (the provider's default hostname), and i don't control the PTR on this vps. </p>
+<p>the fix: make <em>outgoing</em> mail introduce itself with the name the PTR already uses, which does resolve back to the ip:</p>
+<pre class="codehilite"><code>smtp_helo_name = &lt;the provider's default hostname for the ip&gt;
+</code></pre>
+
+<p>only the outgoing helo changes, the banner and tls name stay the same. next test landed in the inbox. </p>
+<h2>checklist for the next unfortunate soul</h2>
+<ol>
+<li>make sure your provider allows outbound port 25 <em>before</em> you start. some block it.</li>
+<li>sort the PTR/helo thing first. it's the #1 reason for spam-foldering. (or skip the whole problem and relay your outgoing mail, see the update below.)</li>
+<li>publish spf, dkim and dmarc, then <strong>test each one</strong> instead of trusting that you typed them right.</li>
+<li>send a test to a gmail address and hit "show original". you want <code>SPF: PASS</code>, <code>DKIM: PASS</code>, <code>DMARC: PASS</code>.</li>
+<li>back up configs before editing, and run <code>postfix check</code> and <code>doveconf -n</code> before restarting anything.</li>
+<li>fail2ban and rate limits are not optional. </li>
+</ol>
+<h2>do i recommend it</h2>
+<p>for one mailbox at tiny volume: yes, it's a great weekend project and i learned a ton about how email actually works. for anything business-critical: no, use a hosted provider, or relay your outgoing mail through one and only self-host the receiving side.</p>
+<p>but my inbox is mine now and that's pretty cool. </p>
+<h2>update (oct 24): i took my own advice (a cloudflare smtp relay)</h2>
+<p>at the end of this post i said that for anything serious you should relay your outgoing mail through a hosted provider and only self-host the receiving side. five days later i did exactly that, because i'm a hypocrite, and also because it turns out "i don't control the PTR on this vps" is a pretty fragile foundation for your email.</p>
+<p>i was already on cloudflare for my sites, and paying for workers gets you cloudflare's email sending, which you can use as a plain smtp relay. so i pointed postfix at the cloudflare smtp relay. the new split:</p>
+<ul>
+<li><strong>inbound is still entirely mine:</strong> mx record, my server, dovecot, rspamd, my webmail.</li>
+<li><strong>outbound for my own domain is a rented lane:</strong> postfix hands the message to cloudflare's smtp relay instead of delivering it directly.</li>
+</ul>
+<p>the wiring, with placeholder names:</p>
+<pre class="codehilite"><code># master.cf: a separate smtp transport just for the relay
+relay-cf  unix  -  -  n  -  -  smtp
+  -o smtp_tls_wrappermode=yes
+  -o smtp_tls_security_level=encrypt
+  -o smtp_sasl_auth_enable=yes
+  -o smtp_sasl_password_maps=hash:/etc/postfix/sasl_passwd
+  -o smtp_sasl_security_options=noanonymous
+
+# main.cf
+sender_dependent_default_transport_maps = hash:/etc/postfix/sender_transport
+
+# /etc/postfix/sender_transport  (then: postmap it)
+@example.com   relay-cf:[smtp.relay.example]:465   # your cloudflare smtp relay host
+</code></pre>
+
+<p>a few gotchas, in the order they would have bitten me:</p>
+<p><strong>keep the relay in its own transport.</strong> port 465 is implicit tls, so it needs <code>smtp_tls_wrappermode = yes</code>. set that globally and every normal port-25 delivery to the rest of the internet breaks. a dedicated transport keeps the blast radius to one destination.</p>
+<p><strong>only relay domains cloudflare knows about.</strong> a relay like this generally only accepts mail from domains you've onboarded with it. my box also sends mail for a second domain that isn't in my cloudflare account, so i routed <em>only my own domain</em> through the relay and left the other one sending directly. otherwise i'd have been betting that domain's verification emails on a relay that probably wouldn't accept them.</p>
+<p><strong>the "password" is a cloudflare api token.</strong> it lives in <code>sasl_passwd</code>, owned by root, mode 600, run through <code>postmap</code>. it is not in any config i'd ever commit.</p>
+<p><strong>the dns got fixed for me.</strong> onboarding the domain in cloudflare added a bounce subdomain with its own spf record, and a dkim key for my domain. with relaxed dmarc alignment that's how mail coming from a completely different ip can still pass dmarc, even though my root spf record only lists my own server. (i haven't gone through the headers to see which signature gmail credited, so i'm not making claims about that.)</p>
+<p>the result: a test message to gmail came back <code>250 2.0.0 Ok</code> from the relay and <strong>did not go to spam</strong>. no ptr, no helo gymnastics, and the thing that was blocking my own mail is now cloudflare's problem.</p>
+<p>so it's not <em>purely</em> self-hosted anymore, and i'm fine with that. the mailbox, the spam filtering, the webmail and every message i receive are still mine. only the last hop out is rented, from the cloudflare smtp relay. the helo fix above still matters for anything that sends directly, so i left it in.</p></article><section class='box' id='comments' data-post='16'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

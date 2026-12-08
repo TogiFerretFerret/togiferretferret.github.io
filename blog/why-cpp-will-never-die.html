@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>why c++ will never die (and why it shouldn&#x27;t!) - riverxia</title>
+<meta name="description" content="it&#x27;s not because it&#x27;s such a perfect language...">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>why c++ will never die (and why it shouldn&#x27;t!)</h1><p class='dim'>2026-01-06 <a class='tag' href='/blog/?tag=cpp'>cpp</a> <a class='tag' href='/blog/?tag=rant'>rant</a> <a class='tag' href='/blog/?tag=competitive programming'>competitive programming</a> <a class='tag' href='/blog/?tag=lambda functions'>lambda functions</a></p><article class='box'><h1>why c++ will never die</h1>
+<p>okay so i get that not everyone likes c++. it's a difficult language to learn and use, and it has MANY quirks that just... piss you off.</p>
+<p>like seriously, it's a strictly typed language that oh-so-also happens to have the <code>auto</code> type.</p>
+<p>but i'm a firm believer that c++ is still good and relevant (not that i'm sure anyone was arguing otherwise). i just wanted to talk about <strong>MY</strong> gripes with c++, and also what i love about it.</p>
+<h2>lambda functions and auto</h2>
+<p>you may be awfully confused why i'd put these two seemingly unrelated things in one category, but trust me, they're pretty similar.</p>
+<p>in c++ there are lambda functions. here's how most (competitive programmers) write them:</p>
+<pre class="codehilite"><code class="language-cpp">// some stuff here
+auto lambdafunction = [&amp;] (int a, string b) {
+    return something;
+};
+</code></pre>
+
+<p>or something like that. note the semicolon at the end (very important, because we're defining a variable here!)</p>
+<p>pretty neat, huh?</p>
+<p>but wait, we don't specify a return type, so how does that work?</p>
+<p>the magic of <strong><code>auto</code></strong>. it just... resolves?</p>
+<p>but this is a strictly typed language! we cannot have a system that doesn't let us strictly type things! so what's the proper way to define this?</p>
+<p>well, to know that we obviously need to know the return type. let's say it's <code>size_t</code> (what a <code>vector.size()</code> would return).</p>
+<p><code>size_t</code> is actually just an <code>unsigned long</code>, which is actually just a 32-bit unsigned integer (exactly like an <code>unsigned int</code>, but whatever, because a <code>long</code> is exactly the same as an <code>int</code> for some reason...)</p>
+<p>so because of that, and because <code>size_t</code> isn't actually a type we can reference (but <code>size_type</code> is? which is also an <code>unsigned long</code>?), our return type will be unsigned long.</p>
+<p>here's the proper syntax for defining it then (you might need to scroll right to see the whole block):</p>
+<pre class="codehilite"><code class="language-cpp">function&lt;unsigned long(int,string)&gt; lambdafunction = [&amp;] (int a, string b) -&gt; unsigned long {
+    return something;
+};
+</code></pre>
+
+<p>wait, what? it just got like... twice as long!</p>
+<p>yes! yes it did!</p>
+<p>so what's that whole <code>&lt;unsigned long(int,string)&gt;</code> thing? i couldn't find much documentation on it (or i didn't look hard enough), so i basically tried enough stuff until it worked, and now i'm graciously sparing YOU from having to do the same.</p>
+<p>basically it's <code>&lt;return type(parameter types in order, comma separated)&gt;</code>. except we already wrote the parameter types <code>(int a, string b)</code> and the return type <code>-&gt; unsigned long</code>! so why do we need to do it again?</p>
+<p><strong>because c++ is redundant, and that is good.</strong></p>
+<p>redundancy is rarely the worst solution. all it can do is catch mistakes from higher levels. so now that you've joined me in the cult of lambda functions, let's move on to literally anything else!</p>
+<h2>why are preprocessor macros turing complete again?</h2>
+<p>yes, i checked. preprocessor macros are apparently turing complete. you could write basically anything with them (in theory) given enough time and effort.</p>
+<p>so why does something meant for convenience have to be turing complete?</p>
+<p>i have no answer for you. moving on, i just thought that was pretty cool.</p>
+<h2>see you next time!</h2>
+<p>i ran out of c++ stuff to rant about for now (at least that i could think of just now).</p>
+<p>see you next time!</p></article><section class='box' id='comments' data-post='2'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

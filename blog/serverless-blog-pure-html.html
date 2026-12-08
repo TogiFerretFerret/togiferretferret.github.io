@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>building a serverless, dynamic blog with pure html and js - riverxia</title>
+<meta name="description" content="how i built a (somewhat) secure markdown blog engine that compiles at runtime with vanilla js and firebase, skipping every modern build step and all server infrastructure.">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>building a serverless, dynamic blog with pure html and js</h1><p class='dim'>2026-01-05 <a class='tag' href='/blog/?tag=webdev'>webdev</a> <a class='tag' href='/blog/?tag=javascript'>javascript</a> <a class='tag' href='/blog/?tag=firebase'>firebase</a> <a class='tag' href='/blog/?tag=innovative'>innovative</a></p><article class='box'><h1>a blog with no build step</h1>
+<blockquote>
+<p><strong>update (oct 2026):</strong> this is the story of the <em>first</em> version of this blog. i've since rebuilt the whole site as plain pre-rendered html on cloudflare, with a tiny python script instead of runtime compilation. the posts are still just markdown files and the comments are still firebase, but the "compile in your browser" part below is history now. i'm leaving it up because it was a fun idea and i don't delete my crimes.</p>
+</blockquote>
+<h2>the problem with modern web dev</h2>
+<p>everywhere i go i hear people ranting about the next big framework. "use next.js." "use gatsby." "use hugo."</p>
+<p>everything needs a <strong>build step</strong>. you write markdown, run a command, and it spits out static html.</p>
+<p>one little issue: to do that you need infrastructure. actually scratch that, you basically need infrastructure for everything now. nothing is plain-ol' html anymore, and compute keeps getting more expensive because every ai startup can raise a ton of money for doing basically nothing.</p>
+<p>so i wanted to do something different for my blog. something i (hope) nobody had done before.</p>
+<p>pure html. pure markdown. no build step.</p>
+<p>(and later on we'll talk about how i added comments while keeping it FREE. i hope.)</p>
+<h2>the "runtime compilation" approach</h2>
+<p>instead of compiling my posts to html <em>before</em> i deploy, i compile them <em>while you're reading them</em>.</p>
+<p>the architecture is surprisingly simple:</p>
+<ol>
+<li><strong>storage:</strong> every post is a raw <code>.md</code> file in a <code>posts/</code> folder.</li>
+<li><strong>fetching:</strong> when you load the page, a javascript loop uses <code>fetch()</code> to grab those files.</li>
+<li><strong>parsing:</strong> a client-side library (<code>marked.js</code>) turns the raw markdown into html instantly.</li>
+</ol>
+<p>here's the core of the engine:</p>
+<pre class="codehilite"><code class="language-javascript">// fetch markdown files dynamically
+async function loadPosts() {
+    const fetchPromises = [];
+    for (let i = 1; i &lt;= CONFIG.postCount; i++) {
+        fetchPromises.push(
+            fetch(`${CONFIG.postsDir}post${i}.md`)
+                .then(response =&gt; response.text())
+                .then(text =&gt; parsePostMetadata(text, i))
+        );
+    }
+    // ... render logic
+}
+</code></pre>
+
+<p>this also makes the site incredibly lightweight. no routing library, no virtual dom, no hydration errors. just requests and text manipulation. and all the html/js is in one file too (for... reasons), so it's even more lightweight. (arguably.)</p>
+<h2>making it social (serverless comments)</h2>
+<p>a blog isn't a blog without comments, but static html can't store data. to keep this "serverless" (and free!) i used <strong>google firebase</strong>.</p>
+<p>the comment section connects straight to a firestore nosql database (read: free database).</p>
+<ul>
+<li><strong>reads:</strong> open to the public.</li>
+<li><strong>writes:</strong> anyone can write (authenticated anonymously, for throttling/security).</li>
+<li><strong>admin:</strong> i have a verified-badge check that compares my email <strong>hash</strong> against the database to prove it's me, without putting my email in the source. could this be bypassed? possibly. but the badge is set from the poster's id, which i don't believe can be spoofed. someone might fake the <em>username</em>, but i don't think they can fake the <em>badge</em>, and either way only an admin can delete things at the <strong>firestore</strong> level.</li>
+</ul>
+<h2>why this matters</h2>
+<p>we over-engineer simple problems all the time. (one could make a valid argument that my entire blog is overengineered.)</p>
+<p>but by stripping away the frameworks i ended up with a blog that is:</p>
+<ol>
+<li><strong>fast:</strong> the "compile" step takes milliseconds on your device.</li>
+<li><strong>cheap:</strong> hosted on vercel (frontend) and firebase (backend) for free. <em>(at the time. see the update at the top.)</em></li>
+<li><strong>flexible:</strong> i drop a new <code>.md</code> file in the folder, bump a number in the config, and it's live.</li>
+</ol>
+<p>it's a pile of steaming code, perhaps. but it's <em>my</em> pile of steaming code, and it works beautifully.</p></article><section class='box' id='comments' data-post='1'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

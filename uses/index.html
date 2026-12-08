@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>uses - riverxia</title>
+<meta name="description" content="uses - riverxia">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="on" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<h1>uses.riverxia.sh</h1><p class='tagline'>the tools, languages and infra i actually use</p><div class='cols'><section class='box'><h2>desktop &amp; shell</h2><ul><li><b>arch + hyprland</b> <span class='dim'>&mdash; daily driver, tiling wm (fedora userland with mostly arch components)</span></li><li><b>ghostty</b> <span class='dim'>&mdash; terminal. i do basically everything in it</span></li><li><b>fish + zoxide</b> <span class='dim'>&mdash; shell, and `z` instead of `cd`</span></li><li><b>neovim</b> <span class='dim'>&mdash; custom config tuned for speed and competitive programming (see Neovim Dots on the projects page)</span></li><li><b>mpv, ffmpeg, yt-dlp</b> <span class='dim'>&mdash; media, from the terminal</span></li></ul></section><section class='box'><h2>languages &amp; tooling</h2><ul><li><b>python + uv</b> <span class='dim'>&mdash; scripts, CTF tooling, this site&#x27;s build</span></li><li><b>rust + cargo</b> <span class='dim'>&mdash; cctf.rs, bromine-tui, anything that should be fast and correct</span></li><li><b>c++</b> <span class='dim'>&mdash; competitive programming</span></li><li><b>js/ts + bun</b> <span class='dim'>&mdash; web stuff</span></li><li><b>go</b> <span class='dim'>&mdash; game server work</span></li><li><b>git + gh</b> <span class='dim'>&mdash; obviously</span></li></ul></section><section class='box'><h2>ctf toolbox</h2><ul><li><b>ida pro + binary ninja</b> <span class='dim'>&mdash; reversing, personal licenses for both</span></li><li><b>pwntools, z3, sage</b> <span class='dim'>&mdash; the usual crypto and pwn kit</span></li><li><b>binwalk, zsteg, exiftool</b> <span class='dim'>&mdash; forensics and stego triage</span></li><li><b>netcat, curl, mitmproxy</b> <span class='dim'>&mdash; web and traffic poking, all from the terminal</span></li></ul></section><section class='box'><h2>infra</h2><ul><li><b>cloudflare workers</b> <span class='dim'>&mdash; all four sites here are static-asset workers, plus dns</span></li><li><b>ovh vps</b> <span class='dim'>&mdash; mail (postfix, dovecot, rspamd, opendkim, roundcube) and dev stacks</span></li><li><b>docker + kubernetes</b> <span class='dim'>&mdash; per-team challenge instancing for cctf.rs</span></li><li><b>tailscale</b> <span class='dim'>&mdash; private networking between machines</span></li></ul></section><section class='box'><h2>this site</h2><ul><li><b>python-markdown + pygments</b> <span class='dim'>&mdash; posts are markdown files, built to static html</span></li><li><b>katex</b> <span class='dim'>&mdash; math rendered at build time, no client js</span></li><li><b>make</b> <span class='dim'>&mdash; one command builds, checks, deploys and verifies everything</span></li></ul></section></div>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+
+</body></html>

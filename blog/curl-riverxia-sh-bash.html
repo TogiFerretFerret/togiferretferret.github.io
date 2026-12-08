@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>curl riverxia.sh | bash — a terminal version of my site, a dotfiles installer, and a pastebin - riverxia</title>
+<meta name="description" content="how one cloudflare worker makes riverxia.sh answer curl and wget with a bash tui instead of html, why `wget riverxia.sh; bash riverxia.sh` can never work, the one-line installer behind dots.riverxia.sh, and a tiny pastebin on workers kv. plus the dumb thing i found in my fish config.">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>curl riverxia.sh | bash — a terminal version of my site, a dotfiles installer, and a pastebin</h1><p class='dim'>2026-10-21 <a class='tag' href='/blog/?tag=webdev'>webdev</a> <a class='tag' href='/blog/?tag=cloudflare'>cloudflare</a> <a class='tag' href='/blog/?tag=bash'>bash</a> <a class='tag' href='/blog/?tag=dotfiles'>dotfiles</a> <a class='tag' href='/blog/?tag=writeup'>writeup</a></p><article class='box'><h1>curl riverxia.sh | bash</h1>
+<p>i have too many subdomains and i regret nothing. </p>
+<p>this started as a joke: what if you could run my website? not open it, <em>run</em> it. <code>curl riverxia.sh | bash</code> and you get a tui version of the site in your terminal. then it got out of hand, and now there's a dotfiles installer and a pastebin too. this is how all of it works.</p>
+<h2>the trick</h2>
+<p>the site is a pile of static html on cloudflare workers (one worker per subdomain). static assets can't look at who's asking, so for the homepage i put a tiny worker in front that can:</p>
+<pre class="codehilite"><code class="language-javascript">export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const ua = request.headers.get(&quot;user-agent&quot;) || &quot;&quot;;
+    if (url.pathname === &quot;/&quot; &amp;&amp; request.method === &quot;GET&quot; &amp;&amp; /^(curl\/|wget|gnu wget)/i.test(ua)) {
+      const r = await env.ASSETS.fetch(new Request(new URL(env.SCRIPT, url), request));
+      return new Response(r.body, { status: r.status, headers: { &quot;content-type&quot;: &quot;text/x-shellscript; charset=utf-8&quot;, vary: &quot;user-agent&quot;, &quot;cache-control&quot;: &quot;no-store&quot; } });
+    }
+    return env.ASSETS.fetch(request);
+  },
+};
+</code></pre>
+
+<p>if the user agent is curl or wget and they asked for <code>/</code>, hand back the script. otherwise it's the normal page. browsers never notice.</p>
+<p>two details that matter. first, <code>run_worker_first: ["/"]</code> in the wrangler config, so <em>only</em> the root goes through the worker and every other file is still a plain static asset (fast, free, cached). second, <code>vary: user-agent</code> and <code>no-store</code>, so no cache anywhere can hand curl the html or hand a browser the script.</p>
+<h2>the part where i was wrong</h2>
+<p>my original plan was <code>wget riverxia.sh; bash riverxia.sh</code>. cute, symmetrical, and <strong>impossible</strong>.</p>
+<p>wget names the downloaded file after the url you typed. the url is <code>riverxia.sh/</code>, there's no filename in it, so you get <code>index.html</code>. always. i tried the clever fix: redirect wget to <code>/riverxia.sh</code> so the <em>final</em> url ends in the right name. wget2 (the new one, what i have) still saves <code>index.html</code>, because it keeps the original name unless you pass <code>--trust-server-names</code>. same for <code>--content-disposition</code>. both off by default.</p>
+<p>so what works is:</p>
+<pre class="codehilite"><code class="language-sh">curl -s riverxia.sh | bash                   # the normal way
+wget riverxia.sh; bash index.html            # yes, really
+wget riverxia.sh/riverxia.sh; bash riverxia.sh
+</code></pre>
+
+<p><code>bash index.html</code> is honestly kind of funny. i kept it.</p>
+<h2>the tui is just bash</h2>
+<p>no python, no dependencies, just bash and the usual coreutils. the script is a template (<code>tui/riverxia.sh</code>) with a <code>#@DATA@</code> marker. my build script (<code>build.py</code>) already knows everything on the site, my about text, awards, posts, projects, so it dumps all of it into the template as shell strings with <code>shlex.quote</code> and writes <code>riverxia.sh</code> next to the html. the terminal version updates itself every time i deploy, because it's built from the same data as the website.</p>
+<p>some things that were annoying:</p>
+<ul>
+<li><strong>stdin is the script.</strong> when you pipe into bash, stdin is the pipe, so <code>read</code> would eat the rest of the script. every keypress read has to come from <code>/dev/tty</code> explicitly.</li>
+<li><strong>no tty, no tui.</strong> if stdout isn't a terminal or there's no <code>/dev/tty</code>, it falls back to dumping everything as plain text (<code>--plain</code> forces it).</li>
+<li><strong>posts are fetched lazily.</strong> the script embeds the post <em>list</em> but not the post bodies. pressing enter runs <code>curl blog.riverxia.sh/&lt;slug&gt;.md | less -R</code>, so i copy each post's markdown next to its html at build time.</li>
+<li><strong>old-bash manners.</strong> no associative arrays and no <code>mapfile</code>, so it mostly behaves on macos's ancient bash 3.2. (i haven't tested it there, and the arrow keys probably want bash 4 for <code>read -t 0.05</code>. <code>h</code>/<code>j</code>/<code>k</code>/<code>l</code> will work regardless.)</li>
+<li><strong>testing a tui without tmux.</strong> i don't have tmux installed, so i drove it with a python <code>pty</code>, sent it keypresses, and read the screen back. it works!</li>
+</ul>
+<p>keys: <code>h</code>/<code>l</code> or arrows for tabs, <code>j</code>/<code>k</code> to move, <code>enter</code> opens a post, <code>t</code> cycles through tags, <code>q</code> quits.</p>
+<h2>dots.riverxia.sh</h2>
+<p>i have a dozen-ish dotfile repos (hyprland, quickshell, neovim, fish, fastfetch, ghostty, mpv, yazi, rofi, swaync, matugen...) and a combined one with screenshots. i wanted the same trick for those: <code>curl -s dots.riverxia.sh | bash</code>.</p>
+<p>installing someone else's dotfiles is a thing people do with <code>curl | bash</code> and a lot of crossed fingers, so the installer is built to be boring and safe:</p>
+<ul>
+<li>it shows a numbered list and asks what you want, then asks again before doing anything. <code>--only nvim,fish</code>, <code>--all</code>, <code>--yes</code> skip the questions, <strong><code>--dry-run</code> changes nothing</strong>.</li>
+<li>it shallow-clones each component's repo into <code>~/.local/share/riverxia-dots</code> and <strong>symlinks</strong> it into <code>~/.config</code>. so you get real git clones you can edit and pull.</li>
+<li>whatever was already at the target is <strong>moved</strong> (never deleted) to <code>~/.config/.riverxia-dots-backup/&lt;timestamp&gt;/</code>.</li>
+<li>no sudo, no package installs. the sddm theme needs root so it just links you to the repo.</li>
+<li>the page says clearly: these were written for one machine (hyprland on an m-series mac running asahi), so expect to fix paths and monitors.</li>
+</ul>
+<p>the dots page also has a screenshot gallery. the originals are 2-6 mb pngs, so i shrank them to 1600px webp (40-160 kb each) and checked every one for personal stuff before publishing. one screenshot of my browser had my bookmarks in it. it did not make the cut.</p>
+<p>the same worker that serves the tui serves this installer, just with a different script. i made the worker generic (<code>env.SCRIPT</code> says which file to hand out) so adding more <code>curl | bash</code> subdomains is a config line.</p>
+<h2>the dumb thing i found</h2>
+<p>while reading my own repos to write the installer, i found two things i'm not proud of:</p>
+<ol>
+<li>a wallhaven api key committed in a public repo. (it's a wallpaper site's key. i've decided i'm not going to rotate it. the worst case is i make a new wallpaper account.)</li>
+<li>my fish config repo tracks <code>fish_variables</code>, the file fish uses to store <em>universal</em> variables, and i had exported some api keys with <code>set -Ux</code>. that file is just plain text inside a git repo, and i have a function that runs <code>git add .</code>, commits, and pushes. it was one command away from publishing my cloudflare key. </li>
+</ol>
+<p>(it never actually got committed, i checked the history.) the fix is to keep secrets in a file <em>outside</em> the repo, source it from <code>config.fish</code>, erase the universal variables, and put <code>fish_variables*</code> in <code>.gitignore</code> and untrack it. if you've ever typed <code>set -Ux SOMETHING_KEY ...</code>, go look at your own.</p>
+<h2>paste.riverxia.sh</h2>
+<p>a pastebin, because every project needs one and workers kv is <em>right there</em>.</p>
+<pre class="codehilite"><code class="language-sh">echo hello | curl --data-binary @- paste.riverxia.sh
+curl -T notes.txt &quot;paste.riverxia.sh?ttl=1d&quot;
+</code></pre>
+
+<p>you get a url back. an 8-character random id maps to the text in kv. it's tiny on purpose:</p>
+<ul>
+<li><strong>everything expires.</strong> kv has <code>expirationTtl</code> built in, so pastes live 1 hour, 1 day, 7 days (default) or 30 days. nothing is permanent.</li>
+<li><strong>delete tokens.</strong> each paste gets a random token returned in an <code>x-delete-token</code> header. only its sha-256 hash is stored, and <code>curl -X DELETE -H 'x-delete-token: ...'</code> removes it.</li>
+<li><strong>text only, 256 kb.</strong> binary uploads get a 415.</li>
+<li><strong>30 pastes per hour per ip</strong>, counted in kv, because a public write endpoint on my domain is an invitation.</li>
+<li><strong>served safely.</strong> raw pastes come back as <code>text/plain</code> with <code>nosniff</code> and a sandbox csp, and the html view escapes everything, so a paste can never become a page on my domain.</li>
+</ul>
+<p>the one bug: <code>curl --data-binary</code> sends <code>content-type: application/x-www-form-urlencoded</code> by default, so my first version tried to parse every raw paste as a form, found no field, and answered "empty paste" to everything. now it only treats a body as a form if it really has the field it wants.</p>
+<p>also: don't paste secrets. i can read the database. (see above.)</p>
+<h2>the boring glue</h2>
+<p>adding a subdomain used to mean clicking around in the cloudflare dashboard. now <code>scripts/deploy-site.sh</code> does it: it generates a wrangler config for each site, and after deploying it asks the cloudflare api whether the hostname is attached to the worker yet. if not, it attaches it, which also makes the dns record and the certificate. the paste worker's kv namespace is created the same way if it's missing. <code>make all</code> builds, checks, deploys, and then fetches every page on every site and makes sure it's a 200.</p>
+<p>it also fixed a bug i didn't know i had: my 404 page existed but wasn't being served, because static assets need <code>not_found_handling: "404-page"</code> set explicitly. now it's a real 404 with a tiny ascii cat on it.</p>
+<h2>so</h2>
+<ul>
+<li>try it: <code>curl -s riverxia.sh | bash</code></li>
+<li>steal my dots (carefully): <code>curl -s dots.riverxia.sh | bash -s -- --dry-run</code></li>
+<li>paste something: <code>echo hi | curl --data-binary @- paste.riverxia.sh</code></li>
+</ul>
+<p>and <a href="https://riverxia.sh/riverxia.sh">read the scripts</a> before you pipe them into your shell. you should do that for everyone, including me.</p></article><section class='box' id='comments' data-post='curl-riverxia-sh-bash'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

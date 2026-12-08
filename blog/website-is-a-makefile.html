@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>my website is a makefile now (and it 404&#x27;d itself once) - riverxia</title>
+<meta name="description" content="seven cloudflare workers, one makefile, math rendered at build time, and the day a half-finished upload made every page on my blog 404. the build system story, including a scheduled-posts feature i built and immediately ignored.">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>my website is a makefile now (and it 404&#x27;d itself once)</h1><p class='dim'>2026-10-24 <a class='tag' href='/blog/?tag=webdev'>webdev</a> <a class='tag' href='/blog/?tag=make'>make</a> <a class='tag' href='/blog/?tag=cloudflare'>cloudflare</a> <a class='tag' href='/blog/?tag=devops'>devops</a> <a class='tag' href='/blog/?tag=python'>python</a></p><article class='box'><h1>my website is a makefile now</h1>
+<p>this site is a pile of small static things: a python script that turns markdown posts into html, one stylesheet, some javascript, and a handful of cloudflare workers that serve the results. no framework, no bundler. (i have opinions about frameworks. see post 1.)</p>
+<p>the one thing it needed was a single command that does <em>all of it</em>. so now i type <code>make all</code>. here's what that turned into, mostly through things going wrong.</p>
+<h2>what <code>make all</code> does</h2>
+<ol>
+<li>installs the two dependencies it needs (a python markdown package, and katex from npm)</li>
+<li>runs sanity checks (more on those)</li>
+<li>builds every site into <code>dist/</code>, with real production links</li>
+<li>deploys each one to its own worker (there are seven now)</li>
+<li>then <strong>checks every single page on the live site actually answers 200</strong></li>
+</ol>
+<p>it skips whatever hasn't changed. the second time you run it, the whole thing takes about 0.18 seconds and does nothing. that part is satisfying in a way i can't explain to normal people.</p>
+<p>the trick is plain make: <code>dist/.built</code> depends on every source file (all the posts, the stylesheet, the scripts), and a <code>.deploy-stamp</code> depends on <code>dist/.built</code>. touch a post and make rebuilds and redeploys. touch nothing and it doesn't. i'm not clever, make is just good.</p>
+<h2>math, without a script on the page</h2>
+<p>some of my posts have math in them, like the cryptography writeups. i didn't want to ship a math-rendering javascript library to every reader.</p>
+<p>so the math is turned into html <strong>at build time</strong>. the build pulls every <code>$...$</code> and <code>$$...$$</code> out of the markdown (carefully skipping code blocks, so a shell <code>$PATH</code> doesn't get "rendered"), sends them all to a tiny node script that calls katex, and swaps the rendered html back in. katex's fonts get copied to the blog's assets. the pages that have no math don't even load the katex stylesheet.</p>
+<p>there is exactly zero client-side math code. it just shows up rendered.</p>
+<h2>the checks that save me from myself</h2>
+<p>a short script runs before every build:</p>
+<ul>
+<li>every post has a title, date, description and tags, and the date is a real date</li>
+<li>no two posts share a legacy comment id (they key my old comments)</li>
+<li>every image a post mentions actually exists</li>
+<li><strong>nothing in any published file looks like a credential.</strong> it looks for the shapes of api keys and private key blocks. it only checks high-confidence patterns, so it never cries wolf, and the day it does catch something it will have paid for itself</li>
+</ul>
+<h2>the day every page 404'd</h2>
+<p>this is the story i actually wanted to tell.</p>
+<p>i deployed the blog. wrangler said it deployed. a minute later i checked a post: 404. the index: 404. the css? fine, 200. the old <code>/post15</code> redirect? 301, working perfectly. only the html pages were gone.</p>
+<p>what happened: the upload of the site's files had been <strong>partial</strong>. the small files made it, the html didn't, and the deploy still reported success. so for a few minutes the blog was a stylesheet and some redirects pointing at nothing.</p>
+<p>re-running the upload fixed it. the thing i took away: <em>deploy success is not site success</em>. so now the deploy script verifies, for real:</p>
+<ul>
+<li>after uploading a site, it requests <strong>every page it just built</strong> from the live domain</li>
+<li>anything that isn't 200 gets reported</li>
+<li>if anything is missing it re-uploads and checks again, up to three times</li>
+<li>if it's <em>still</em> missing, it exits non-zero and says so loudly</li>
+</ul>
+<p>that last bit means a bad deploy can't get past me anymore. it also made <code>make verify</code> possible, which just runs the check without uploading anything.</p>
+<h2>the build that crashed itself</h2>
+<p>another one: a build died with <code>FileExistsError</code> while creating a folder. nothing was wrong with the code. i ran the build again with nothing else running and it worked fine.</p>
+<p>as far as i can tell, two builds were running at the same time and writing into the same output folder, one deleting what the other was creating. (i had more than one thing poking at the repo that day.) so the build now takes a lock before it starts, and a second build just waits its turn. one <code>flock</code> call. embarrassing how long it took me to think of it.</p>
+<h2>small things that turned out to matter</h2>
+<p><strong>posts on the same day.</strong> i have several posts dated the same day, and without a rule they'd sort by filename. so there's an optional <code>time:</code> field in the front matter that orders same-day posts (newest first). the page never shows the time. posts without one fall back to their old numeric id.</p>
+<p><strong>an offline copy.</strong> one command builds a single html file with every post, the stylesheet, the math fonts and the images all embedded, so i can read the blog on a train with no signal. no network requests, tested with the network switched off.</p>
+<p><strong>sizing code.</strong> inline code in a different font looked huge next to my serif body text. monospace fonts have a much taller x-height, so at the same size they look bigger. the fix was scaling code to 85% so the letters match in size. i measured the x-height in a real browser to make sure instead of squinting.</p>
+<h2>scheduled posts (that i built and then didn't use)</h2>
+<p>i wanted to drip four posts out over four days, so i built scheduled publishing:</p>
+<ul>
+<li>the build <strong>hides any post whose date is in the future</strong> (in my timezone, new york)</li>
+<li>the makefile writes today's date into a stamp file and the build depends on it, so the first <code>make all</code> on or after a post's day would rebuild and publish it</li>
+<li><code>make preview</code> shows the scheduled posts so i can check them before they go live</li>
+<li>there's a script that deploys from a <strong>fresh clone of the main branch</strong>, never from my working folder, so an unattended run can't publish a half-edited file</li>
+</ul>
+<p>it all works. then i decided i didn't want to wait, changed the dates, and published all four posts at once. the feature is still in there, quietly hiding any post i date in the future, waiting for the next time i have patience.</p>
+<h2>what i'd tell you if you're about to do this</h2>
+<ol>
+<li><strong>verify after deploy.</strong> "uploaded" and "live" are different facts.</li>
+<li><strong>make the date an input</strong> if you want scheduled posts. a build that doesn't know what day it is can't know when to publish. (and then be patient enough to use it.)</li>
+<li><strong>lock your build.</strong> the first time two of them collide you will lose twenty minutes to a confusing error.</li>
+<li><strong>keep the whole thing boring.</strong> a python script, a stylesheet and make will outlive whatever framework i am tempted by next.</li>
+</ol></article><section class='box' id='comments' data-post='website-is-a-makefile'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

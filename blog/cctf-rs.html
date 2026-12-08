@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>cctf.rs — i rebuilt ctfd from scratch in rust - riverxia</title>
+<meta name="description" content="Why I wrote my own CTF platform from zero in Rust. Hand-rolled SMTP and JWT, sandboxed rhai scripting in every corner, per-team Kubernetes instancing, SSE notifications, and a fully headless API. A build log.">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>cctf.rs — i rebuilt ctfd from scratch in rust</h1><p class='dim'>2026-07-09 <a class='tag' href='/blog/?tag=rust'>rust</a> <a class='tag' href='/blog/?tag=ctf'>ctf</a> <a class='tag' href='/blog/?tag=webdev'>webdev</a> <a class='tag' href='/blog/?tag=backend'>backend</a></p><article class='box'><h1>cctf.rs</h1>
+<p>i used to run a CTF team and i managed their infra for 6 months, constantly keeping up an in-house CTFd instance for practice. running a CTF means, at some point, staring at your platform and going "i could do this better." Everyone says that. </p>
+<p>almost nobody is dumb enough to actually do it. (other than redpwn)</p>
+<p>dear reader, i did it. (i'm autism)</p>
+<p><code>cctf.rs</code> is a CTF platform — think CTFd — rebuilt from zero in Rust as a <strong>headless API</strong>.</p>
+<p>no template soup, no monolith, no "just fork it and edit the Jinja." (booo ctfd having to do stupid css to make the chall layout different)</p>
+<p>just a JSON + SSE API you point whatever frontend you want at. </p>
+<p>this is the log of how it went and which parts i hand-rolled that i probably shouldn't have.</p>
+<h2>headless on purpose</h2>
+<p>the first decision was the load-bearing one: <strong>the backend renders nothing.</strong> 
+every response is JSON, the whole surface is described by an OpenAPI spec, and the actual UI is a separate app that just consumes it. want a different theme? a CLI? a Discord bot that submits flags? go nuts — the platform doesn't care.</p>
+<p>this sounds like extra work and it is, but it's the good kind. the backend has exactly one job (be correct about CTF rules) and it never gets tangled up in "how do i center this div." (that's for the disgusting frontend devs)</p>
+<p>stack: <strong>axum + sqlx/Postgres</strong>, layered repo → service → handler, everything behind traits so <code>AppState</code> doesn't explode into a generic hydra. boring, solid, fast. i wish i hand-rolled this but was too scared. </p>
+<h2>the "hand-roll everything" disease</h2>
+<p>here's where it stops being sensible. i decided the fun parts should be <em>mine</em>, so:</p>
+<ul>
+<li><strong>JWT, by hand.</strong> and not naively — the classic JWT footgun is the <code>alg</code> confusion attack, where you hand the server a token that says "actually verify me with algorithm <code>none</code>" or swap HS/RS. so mine verifies the HMAC <em>before</em> it trusts a single byte of the header. constant-time compare on the way out. writing your own crypto plumbing is generally a war crime; writing it <em>carefully, knowing exactly the attack you're defending</em> is one of the more educational things i've done. (unsurprising cuz im pretty dum)</li>
+<li><strong>an SMTP client, from scratch.</strong> EHLO, STARTTLS, AUTH LOGIN, MAIL/RCPT/DATA, dot-stuffing, the whole handshake, over rustls. no <code>lettre</code>, no library. plus a dev catcher and a Cloudflare Worker that forwards inbound mail to a webhook. do you need to write your own SMTP client in 2026? no. did i learn how email actually works at the wire level? extremely yes. did i already know it from managing a postfix server for 6 months? also yes. </li>
+<li><strong>Argon2id</strong> for passwords, because if you're going to store secrets you do it right. lmao</li>
+</ul>
+<h2>rhai in every corner</h2>
+<p>the thing i'm proudest of: there's a little sandboxed scripting engine (<a href="https://rhai.rs">rhai</a>) threaded through the whole platform, and once it was in one place i couldn't stop.</p>
+<ul>
+<li><strong>flag validators</strong> can be scripts, not just static strings or regex.</li>
+<li><strong>hint costs</strong> can be a script — <code>cost = 50 + solves * 10</code>, whatever you want. dynamic pricing for hints.</li>
+<li><strong>registration brackets</strong> (divisions) are gated by a script: <code>email.ends_with(".edu")</code> and you're in the collegiate bracket.</li>
+<li><strong>notification targeting</strong> — you can broadcast an announcement to "everyone who has solved challenge X" by writing a rhai filter that runs over each player's solved set.</li>
+</ul>
+<p>every one of those is bounded (max ops, max stack, max string size) so nobody drops an infinite loop into a flag check. it turns "hardcoded feature" into "config," and config is where flexibility lives.</p>
+<p>i may eventually handroll this lmao</p>
+<h2>the features that were just fun to build</h2>
+<ul>
+<li><strong>per-team Kubernetes instancing.</strong> each team gets their own pod for an instanced challenge, routed by subdomain through a reverse proxy. spin up, reap on a timer, renew lifespans. genuinely one of my favorite subsystems.</li>
+<li><strong>dynamic-decay scoring</strong> — points fall as more people solve, first blood eats the full value.</li>
+<li><strong>weighted multi-flag challenges</strong> — partial credit for partial solves.</li>
+<li><strong>hidden / locked challenges</strong> with <em>per-field</em> reveal control (leak the title but not the files, say), max-attempt limits, and prerequisite unlock chains.</li>
+<li><strong>real-time notifications over SSE</strong> — announcements plus automatic solve / first-blood broadcasts, streamed live, targetable (everyone / specific teams / specific players / a rhai filter).</li>
+<li><strong>i18n from day one</strong> via Fluent — not just error messages, the <em>OpenAPI spec itself</em> gets localized per <code>Accept-Language</code>.</li>
+</ul>
+<p>that OpenAPI spec, by the way, is hand-written and <strong>drift-guarded</strong>: a test asserts <code>spec ≡ the route table ≡ the actual router</code>. if i add an endpoint and forget the docs, CI yells at me. i love a good tripwire.</p>
+<p>the opanapi ui is custom too</p>
+<p>and all the errors are localized. why am i like this</p>
+<h2>war stories</h2>
+<p>it wasn't all clean. some highlights from the trenches:</p>
+<ul>
+<li>a single <strong>missing comma</strong> in a <code>CREATE TABLE</code> statement — valid Rust string, invalid SQL — sat there silently because all the unit tests used an in-memory store and never touched real Postgres. i added a <code>sqlparser</code>-based test that parses every DDL statement at <code>cargo test</code> time... and <em>it still didn't catch it</em>, because the parser was more lenient than Postgres and happily read the following keyword as a "custom type." the thing that actually caught it was wiring up a <code>make test-all</code> that boots real Postgres, runs the migrations, and wipes it after. moral: your DB schema is only tested by a database.</li>
+<li><code>api.rs</code> hit <strong>2,000 lines</strong> and i finally split it into per-domain modules. mechanical, satisfying, 0 warnings the whole way.</li>
+<li>when i got so burnt out i spent the entire time watching isthatdecay instead of programming and ended up making them a custom pp counter lmao</li>
+</ul>
+<h2>the philosophy</h2>
+<p>my one rule on this project has been: <strong>more code is fine if it buys flexibility.</strong> YAGNI is good advice right up until you're building the thing you specifically wish existed — then the "extra" abstraction (pluggable storage backends! scriptable everything! a config for every knob!) <em>is</em> the point. i'd rather have five storage backends behind a trait than one hardcoded folder path.</p>
+<h2>what's next</h2>
+<p>it's live, it's on <a href="https://github.com/TogiFerretFerret/cctf.rs">GitHub</a>, and it's still cooking — first-blood scoring curves, admin CRUD, import/export, and getting the Astro frontend fully wired to the OpenAPI client. but the core is real: you could run a CTF on this today.</p>
+<p>was rebuilding CTFd from scratch a reasonable use of my time? absolutely not. would i do it again? i'm literally still doing it.</p>
+<p>— river</p></article><section class='box' id='comments' data-post='15'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

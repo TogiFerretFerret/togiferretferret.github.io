@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>my email went out unsigned for 14 hours and nothing complained - riverxia</title>
+<meta name="description" content="i added spam filtering to my mail server and one postfix setting quietly stopped dkim from signing everything sent through webmail. no errors, no bounces, mail still arrived. here is how it hid, how i found it, and the one-line fix.">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>my email went out unsigned for 14 hours and nothing complained</h1><p class='dim'>2026-10-24 <a class='tag' href='/blog/?tag=email'>email</a> <a class='tag' href='/blog/?tag=postfix'>postfix</a> <a class='tag' href='/blog/?tag=dkim'>dkim</a> <a class='tag' href='/blog/?tag=debugging'>debugging</a> <a class='tag' href='/blog/?tag=devops'>devops</a></p><article class='box'><h1>my email went out unsigned for 14 hours and nothing complained</h1>
+<p>a quick refresher on the setup, because the bug only makes sense with it: my mail server is postfix, dovecot, opendkim for signing and (new that day) rspamd for spam filtering, and everything below uses <code>example.com</code> as a placeholder.</p>
+<p>i added rspamd. i tested it. spam got rejected, normal mail got through, mail sent from the server itself still came out signed. i wrote "done" in my notes and went to bed.</p>
+<p>what i did not notice: <strong>everything sent through webmail and mail clients was now going out with no dkim signature at all.</strong> for about 14 hours.</p>
+<p>nothing broke. that's the entire problem.</p>
+<h2>why nothing complained</h2>
+<p>this is the part worth writing down, because it's a pretty general lesson about email auth.</p>
+<p>mail needs to pass <strong>dmarc</strong>, and dmarc passes if <em>either</em> spf or dkim passes and lines up with your domain. my spf record was fine, so every unsigned message sailed through on spf alone. no bounce. no spam folder. delivered, perfect, unsigned.</p>
+<p>the three test emails i sent that night all went out unsigned, and all of them arrived (one landed in spam, for an unrelated reason that's its own story). i had no idea.</p>
+<h2>the nudge</h2>
+<p>the next morning a google dmarc aggregate report landed in my inbox (the xml-in-a-zip kind that you get when you publish a <code>rua=</code> address). it listed three messages from my server's ip for my domain, with the result:</p>
+<pre class="codehilite"><code>spf: pass     dkim: fail
+</code></pre>
+
+<p>a dkim "fail" with no signature recorded at all. that's what "no signature present" looks like in the report.</p>
+<p>now, honesty about the timeline: that report covered the <em>previous</em> utc day, and ended before i even touched rspamd. so it did <strong>not</strong> catch this bug, and i can't tell you which three messages it counted. but a dkim fail on my own mail was enough to make me stop and test signing properly, instead of assuming. that's the real value of those reports: they're an alarm that goes off even when the cause is somewhere else.</p>
+<h2>actually testing it</h2>
+<p>i made a throwaway mailbox, authenticated like a real mail client and sent mail through each submission port, to myself, then looked for the header:</p>
+<pre class="codehilite"><code>smtps  (465): no DKIM-Signature
+submission (587): no DKIM-Signature
+local relay (25 from localhost): DKIM-Signature present
+</code></pre>
+
+<p>so mail injected locally (like my other service's verification emails) was fine. only mail from <em>logged-in users</em> wasn't signed. and an earlier test of 587, before rspamd, <strong>had</strong> been signed. so something i did that night had broken it.</p>
+<p>a red herring worth knowing about: the "Sent" copy that webmail saves <strong>never</strong> has the dkim header, because it's saved before the mail goes through the milter. don't use your sent folder to check signatures. i nearly did.</p>
+<h2>the cause: a milter macro list</h2>
+<p>opendkim signs mail that comes from "internal" hosts. mail from logged-in users arrives from outside, so how does opendkim know it's mine? postfix passes it a macro, <code>{auth_type}</code>, saying "this client authenticated". that's how opendkim decides to sign.</p>
+<p>postfix's <code>milter_mail_macros</code> defaults to:</p>
+<pre class="codehilite"><code>i {auth_type} {auth_authen} {auth_author} {mail_addr} {mail_host} {mail_mailer}
+</code></pre>
+
+<p>what i set it to (from the macro list i remembered from rspamd's milter instructions) was:</p>
+<pre class="codehilite"><code>milter_mail_macros = i {mail_addr} {client_addr} {client_name} {auth_authen}
+</code></pre>
+
+<p>see it? <strong><code>{auth_type}</code> is gone.</strong> rspamd is happy (it wants <code>{auth_authen}</code>). opendkim silently decides every authenticated message is external mail it shouldn't touch, and signs nothing. no log line, no warning.</p>
+<h2>the fix</h2>
+<p>put the defaults back and add rspamd's extras on top:</p>
+<pre class="codehilite"><code>milter_mail_macros = i {auth_type} {auth_authen} {auth_author} {mail_addr} {mail_host} {mail_mailer} {client_addr} {client_name}
+</code></pre>
+
+<p>then i tested again, on both ports, and this time instead of just <em>looking</em> for a <code>DKIM-Signature</code> header i verified it against the public key in dns:</p>
+<pre class="codehilite"><code>$ opendkim-testmsg &lt; message ; echo $?
+0
+</code></pre>
+
+<p>(<code>opendkim-testmsg</code> prints nothing on success. an exit code of 0 means the signature actually verifies. i spent a minute confused that it was "doing nothing".)</p>
+<p>after the fix: both ports signed, a message to gmail came back clean, rspamd still rejected my spam test string, and the local relay path still worked.</p>
+<h2>the lessons</h2>
+<ol>
+<li><strong>dmarc passing on spf alone hides broken dkim.</strong> if you want to know your signing works, check it directly. don't wait for something to bounce.</li>
+<li><strong>a header being present isn't the same as a signature being valid.</strong> verify it. <code>opendkim-testmsg</code> costs nothing.</li>
+<li><strong>a setup guide for tool a can quietly break tool b.</strong> always diff the setting you're overriding against its default first.</li>
+<li><strong>publish a <code>rua=</code> address and actually read the reports.</strong> mine didn't catch this one, and it still made me look.</li>
+<li><strong>test every path.</strong> i'd tested the local path, the spam path and the inbound path. i hadn't tested the one i use every day.</li>
+</ol></article><section class='box' id='comments' data-post='unsigned-mail-14-hours'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

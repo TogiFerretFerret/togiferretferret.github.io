@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>bazel vs buck2 vs scons vs cmake vs meson vs make (a tour of my regrets) - riverxia</title>
+<meta name="description" content="i&#x27;ve bounced between every build system i could find, and i ended up with two that speak the same language. bazel for my go and c++ monorepo, buck2 for the rust things, make for glue, and an honest look at starlark, the weirdly great language they share.">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>bazel vs buck2 vs scons vs cmake vs meson vs make (a tour of my regrets)</h1><p class='dim'>2026-10-25 <a class='tag' href='/blog/?tag=buildsystems'>buildsystems</a> <a class='tag' href='/blog/?tag=bazel'>bazel</a> <a class='tag' href='/blog/?tag=buck2'>buck2</a> <a class='tag' href='/blog/?tag=starlark'>starlark</a> <a class='tag' href='/blog/?tag=devops'>devops</a></p><article class='box'><h1>bazel vs buck2 vs scons vs cmake vs meson vs make (a tour of my regrets)</h1>
+<p>i have switched build systems an embarrassing number of times.</p>
+<p>i've used make, scons, cmake, meson, bazel and buck2, and for the last stretch i've been happy with two of them: <strong>bazel</strong> for the big go and c++ project, and <strong>buck2</strong> for anything with rust in it. and the funny part is they speak the same language, which i'll get to, because it's the best part.</p>
+<p>this is not a neutral review. it's a list of opinions with receipts. (the receipts are my git log, which is a very unflattering document.)</p>
+<h2>the cast, in one line each</h2>
+<ul>
+<li><strong>make:</strong> you write recipes, it compares timestamps and runs shell commands. it's from 1976 and it's still the right answer for a lot of things.</li>
+<li><strong>scons:</strong> like make, but the build file is python and it decides what to rebuild by content, not timestamps. godot uses it.</li>
+<li><strong>cmake:</strong> doesn't build anything itself. it <em>generates</em> the real build files (make, ninja, visual studio). it's the lingua franca of c++ libraries.</li>
+<li><strong>meson:</strong> a nicer, more declarative take on the cmake idea, with ninja underneath. very pleasant for plain c and c++.</li>
+<li><strong>bazel:</strong> google's build system (internally called blaze). hermetic, cached, and built around the idea that every input and output is declared.</li>
+<li><strong>buck2:</strong> meta's build system, written in rust, same family and same configuration language as bazel.</li>
+</ul>
+<h2>my project: go, c++, and a godot fork</h2>
+<p>here's what my project actually is, since it decides everything: a go server, a c++ client built from a godot fork (which we call strongdot), and a growing pile of tools around them. one repo, several languages, and it has to cross-compile.</p>
+<p>and here's the funny part: <strong>the godot fork still builds with scons.</strong> godot's whole build is scons, and ripping that out to port to something else would be insane. so the bazel build contains a small python script whose entire job is "build one strongdot target through scons from a bazel workspace". bazel is the boss, scons is the employee who knows where the bodies are buried.</p>
+<p>the numbers today: <strong>365 <code>BUILD.bazel</code> files</strong>, using <code>rules_go</code>, <code>gazelle</code>, <code>rules_cc</code> and <code>rules_python</code>, plus a zig toolchain for cross-compiling.</p>
+<h2>the day i switched, in commit messages</h2>
+<p>the git history knows exactly when i committed to bazel: <strong>september 15, 2026</strong>. these four commits landed within a seven-minute window, and they read like a three-act play:</p>
+<pre class="codehilite"><code>update gitignore so bazel doesn't murder me
+Switch to bazel for the build system
+bazel has the worst toolchain setup i have ever seen ...
+we cool like bazel
+</code></pre>
+
+<p>(the third one trails off into a plea i'll leave out.) the first three are all stamped 18:07. the last one, "we cool like bazel", is 18:14. that's anxiety, despair and acceptance in seven minutes. the phrase "switch to bazel" shows up again on september 24, which is the most honest summary of how any migration actually goes: you switch, and then you switch again.</p>
+<h2>the windows saga</h2>
+<p>the best story from the whole migration is cross-compiling for windows, on a laptop that isn't even x86. (my main machine is an apple silicon mac running asahi linux.)</p>
+<p>the compiler and linker for windows are <strong>zig</strong>. zig bundles clang and a pile of cross-compilation support, and you can use <code>zig cc</code> as a drop-in cross compiler. it is one of the most underrated tools of the decade.</p>
+<p>but a windows build isn't only a compiler. you also need packaging tools like <code>ar</code>, <code>ranlib</code> and <code>windres</code>, and zig doesn't provide those. the usual answer is "install the mingw binutils from your distro", except there is no such package for my machine.</p>
+<p>so on <strong>september 28</strong> i vendored <strong>gnu binutils 2.47, the whole source tree</strong>, right into the repo, so the windows build doesn't depend on a distro package that might not exist. i even had to prune it: <code>gas</code>, <code>ld</code>, <code>gprof</code> and friends were over 75% of the tree and i don't use them, so it went from <strong>392 MB down to 138 MB</strong>. one commit of it contains a changelog file with 351,000 lines. it's a very normal thing to put in a git repo.</p>
+<p>on <strong>september 29</strong> i added a thin wrapper that points the windows toolchain commands at zig for the godot fork, and then the next three days were commits like:</p>
+<ul>
+<li>link <code>libmingwex.a</code> for a couple of math functions</li>
+<li>pass <code>libmsvcrt.a</code> as a direct archive path, not <code>-lmsvcrt</code></li>
+<li>check <code>libmincore.a</code> directly across distro lib layouts</li>
+<li>make the zig fallback search not depend on <code>$HOME</code>, because a hermetic toolchain that reads your home directory isn't hermetic</li>
+</ul>
+<p>moral: a hermetic toolchain is a <em>lot</em> of work to build, and a very small amount of work to live with afterwards.</p>
+<h2>what each one is actually good at</h2>
+<h3>make</h3>
+<p>i'll start with the one i <em>still</em> use daily. this website is built by a makefile: <a href="website-is-a-makefile.html">it's the whole deploy system</a>. make is perfect for gluing commands together and tracking "did this file change". it falls over when you need correct incremental builds across a huge dependency graph, because it only knows timestamps and whatever you wrote down by hand.</p>
+<h3>scons</h3>
+<p>python as a build language is both its best and worst feature. you can do anything, including things you shouldn't. it's content-signature based, which is good, and it has a reputation for being slow on very large trees. i'm using it because i have to, and it works.</p>
+<h3>cmake</h3>
+<p>if you're writing a c++ library other people will consume, cmake is just the thing everyone already has. its generator model is great for ide support. its scripting language is... a scripting language. dependency management and cross-compiling depend heavily on the toolchain files and package managers you bolt on.</p>
+<h3>meson</h3>
+<p>genuinely nice. a clean declarative language, fast builds through ninja, good defaults, and <code>wrap</code> for pulling in subprojects. for a pure c or c++ project where you control the dependencies, i'd happily use it. where it gets thin is polyglot repos and strict hermeticity.</p>
+<h3>bazel</h3>
+<p>the cost of bazel is up front, and it's real: toolchain setup (see: my commit message), strict dependency declarations everywhere, and a mental model that's nothing like make. the payoff is that <strong>every action declares its inputs, its tool and its outputs</strong>, builds run in sandboxes, and results are cached by content. nothing "works by accident". that last part is exactly why it was the right pick for a monorepo that mixes go, c++, python and a scons-built godot fork, and has to cross-compile to windows and arm.</p>
+<h3>buck2</h3>
+<p>same family as bazel, with a few things i like: it's written in rust, it's fast, it supports remote execution, and its rules (including the whole standard set, the "prelude") are written in starlark instead of being baked into the tool's internals. rust support is first-class. for projects where the code is rust, it's a natural fit, so that's where it lives for me. the tradeoff is the same one you'd expect from a younger tool: a smaller community and fewer worked examples when you get stuck.</p>
+<h2>starlark is the real star</h2>
+<p>here's the thing i find genuinely cool. <strong>bazel and buck2 both use starlark.</strong></p>
+<p>starlark is a python dialect designed specifically for build configuration. it looks like python, but it's deliberately limited:</p>
+<ul>
+<li>it's <strong>deterministic</strong>: the same input always evaluates the same way</li>
+<li>it's <strong>hermetic</strong>: a build file can't read the filesystem, the clock or the network as it loads</li>
+<li>values get <strong>frozen</strong> after a file is loaded, so there's no spooky action at a distance between files</li>
+<li>in bazel's flavor there are no <code>while</code> loops or recursion, so evaluating a build file always finishes</li>
+</ul>
+<p>those constraints are the whole point. build files can be evaluated in parallel, cached, and trusted, because they can't do anything surprising. it's python with the dangerous parts removed.</p>
+<p>and because both tools use it, the <em>shape</em> of a build file transfers. <code>cc_library</code> and <code>rust_library</code> look the same. learning one means you can already read the other.</p>
+<h3>real starlark from my repo</h3>
+<p>here's a rule from my project. it's a rule that makes a test pass <strong>only if a program crashes</strong>. (we have tests that confirm certain bad inputs kill the process on purpose.)</p>
+<pre class="codehilite"><code class="language-python">def _expected_failure_impl(ctx):
+    stamp = ctx.actions.declare_file(ctx.label.name + &quot;.stamp&quot;)
+    ctx.actions.run(
+        executable = ctx.executable._runner,
+        arguments = [ctx.executable.child.path, stamp.path],
+        tools = [ctx.attr.child[DefaultInfo].files_to_run],
+        outputs = [stamp],
+        mnemonic = &quot;ExpectedNativeFailure&quot;,
+        progress_message = &quot;Checking expected fatal outcome for %{label}&quot;,
+    )
+    return [DefaultInfo(files = depset([stamp]))]
+
+expected_failure = rule(
+    implementation = _expected_failure_impl,
+    attrs = {
+        &quot;child&quot;: attr.label(mandatory = True, executable = True, cfg = &quot;exec&quot;),
+        &quot;_runner&quot;: attr.label(
+            default = Label(&quot;//tools/check:expected_failure_runner&quot;),
+            executable = True,
+            cfg = &quot;exec&quot;,
+        ),
+    },
+)
+</code></pre>
+
+<p>about twenty lines, and now "this binary must fail" is a first-class thing the build understands, cached like everything else. try doing that in a makefile without crying.</p>
+<p>another one from the same repo is a <strong>configuration transition</strong>, which is one of bazel's superpowers. my go server needs to be built for linux/amd64 no matter what machine you're on, so there's a rule that tells bazel "build this dependency under a different platform than the rest of the build":</p>
+<pre class="codehilite"><code class="language-python">def _go_linux_amd64_transition_impl(settings, attr):
+    return {
+        &quot;linux_amd64&quot;: {&quot;//command_line_option:platforms&quot;: &quot;@rules_go//go/toolchain:linux_amd64&quot;}
+    }
+
+go_linux_amd64_transition = transition(
+    implementation = _go_linux_amd64_transition_impl,
+    inputs = [],
+    outputs = [&quot;//command_line_option:platforms&quot;],
+)
+</code></pre>
+
+<p>that's one build graph that builds some things for your laptop and some things for a server, correctly, with caching. i'd have written a shell script for this in any other system, and it would have been wrong.</p>
+<h3>where bazel and buck2 differ in starlark</h3>
+<p>the <em>language</em> is the same. the <em>rule api</em> is different, and that's where you'll trip:</p>
+<ul>
+<li>bazel reads rule attributes with <code>ctx.attr.x</code>; buck2 uses <code>ctx.attrs.x</code> (one letter, many typos)</li>
+<li>they name and wire up providers and actions differently, and buck2 wants a <code>category</code> on actions</li>
+<li>bazel build files are <code>BUILD.bazel</code> and buck2's are <code>BUCK</code></li>
+<li>buck2's starlark supports type annotations, which is a nice touch if you like your build code checked</li>
+</ul>
+<p>so knowing starlark gets you reading both. writing rules still means reading each tool's docs.</p>
+<h2>so which one should you use?</h2>
+<p>here's my honest cheat sheet, based entirely on my own opinions:</p>
+<table>
+<thead>
+<tr>
+<th>situation</th>
+<th>what i'd pick</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>glue, scripts, a small site, anything "run these commands in order"</td>
+<td><strong>make</strong></td>
+</tr>
+<tr>
+<td>a pure c or c++ project, you control the dependencies</td>
+<td><strong>meson</strong> (or cmake if it needs to be universally consumable)</td>
+</tr>
+<tr>
+<td>you're stuck with godot or scons already</td>
+<td>keep scons, wrap it if you need to</td>
+</tr>
+<tr>
+<td>a polyglot monorepo, cross-compiling, caring about correct caches</td>
+<td><strong>bazel</strong></td>
+</tr>
+<tr>
+<td>a project that's mostly rust</td>
+<td><strong>buck2</strong></td>
+</tr>
+</tbody>
+</table>
+<p>and the thing i'd tell my past self is: <strong>switching costs are real, so only switch when the shape of the project demands it.</strong> every migration costs you days, and you don't get them back.</p>
+<h2>what i learned</h2>
+<ol>
+<li><strong>pick the tool for the shape of your project, not the trend.</strong> polyglot and cross-compiling points at bazel. one language points at that language's tool.</li>
+<li><strong>hermetic toolchains are an investment.</strong> it hurts for a week and pays off for years.</li>
+<li><strong>wrap, don't rewrite.</strong> my scons-built godot fork lives happily inside a bazel build.</li>
+<li><strong>starlark is a surprisingly good idea.</strong> a configuration language that can't surprise you is what a build system should have been all along.</li>
+<li><strong>read your own commit messages.</strong> mine are a better record of how that migration felt than anything i could write now.</li>
+</ol></article><section class='box' id='comments' data-post='bazel-buck2-and-the-rest'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

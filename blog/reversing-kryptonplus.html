@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>reversing kryptonplus: tearing apart a minecraft rat - riverxia</title>
+<meta name="description" content="Full static analysis of a JNI-obfuscated Minecraft cheat client with a bundled RAT — custom Zig AOT compiler, IEEE 754 string encryption, and goto-spaghetti bytecode decryption.">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>reversing kryptonplus: tearing apart a minecraft rat</h1><p class='dim'>2026-05-02 <a class='tag' href='/blog/?tag=reversing'>reversing</a> <a class='tag' href='/blog/?tag=malware'>malware</a> <a class='tag' href='/blog/?tag=writeup'>writeup</a></p><article class='box'><h1>krypton plus</h1>
+<p>zemi tried to crack a paid minecraft hacked client called "KryptonPlus." the jar looked legitimate: proper fabric mod structure, <code>fabric.mod.json</code> identifying it as BetterF3, all the right metadata. he ran it. he got ratted.</p>
+<p>i got the jar. i tore it apart.</p>
+<p>not a skid's first malware project. full-featured cheat client (20+ modules, custom render pipeline, 45 mixin hooks) with a dual-channel C2 RAT, all compiled through a custom Java-to-native transpiler called JNT3. every string encrypted. every class name obfuscated. entire codebase AOT-compiled into platform-specific native libraries using zig.</p>
+<p>and then they left the license key in a plaintext file.</p>
+<h2>initial triage</h2>
+<pre class="codehilite"><code class="language-bash">$ unzip -l KryptonPlus-windows-x86-imattas.jar | head -20
+</code></pre>
+
+<p>the jar has:
+- ~300 obfuscated java classes with 2-3 letter names (<code>wl</code>, <code>bn</code>, <code>cx</code>, <code>kq</code>...)
+- legitimate-looking classes under <code>dev/krypton/mixin/</code> (45 mixin hooks)
+- <code>dev/krypton/Main.class</code> — fabric mod entrypoint
+- <code>dev/krypton/jnt3/Loader.class</code> — native library loader
+- four gzipped native binaries:</p>
+<table>
+<thead>
+<tr>
+<th>file</th>
+<th>platform</th>
+<th>decompressed size</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>x86_64-linux-gnu</code></td>
+<td>linux</td>
+<td>15 MB</td>
+</tr>
+<tr>
+<td><code>x86_64-windows</code></td>
+<td>windows</td>
+<td>18 MB</td>
+</tr>
+<tr>
+<td><code>x86_64-macos</code></td>
+<td>macOS intel</td>
+<td>15 MB</td>
+</tr>
+<tr>
+<td><code>aarch64-macos</code></td>
+<td>macOS apple silicon</td>
+<td>18 MB</td>
+</tr>
+</tbody>
+</table>
+<p>the <code>fabric.mod.json</code> claims to be BetterF3 by cominixo, but the entrypoint is <code>dev.krypton.Main</code>. nobody checking their mod list would think twice about a debug HUD mod.</p>
+<p>and sitting in the jar root:</p>
+<pre class="codehilite"><code>$ cat licenseKey
+1PQZQ7MZRZNTJB3WTW2EMPYGXJDY8
+</code></pre>
+
+<h2>the JNT3 framework</h2>
+<p><code>Loader.class</code> has three key components:
+1. <code>decompress(byte[])</code> — intentionally crafted to crash CFR/Procyon decompilers
+2. <code>static {}</code> initializer — extracts and loads the platform-specific native binary
+3. <code>native void init(Class&lt;?&gt;)</code> — bootstraps the JNI runtime
+4. <code>native void guard()</code> — anti-tamper checks</p>
+<p>flow:</p>
+<pre class="codehilite"><code>minecraft launches
+  → fabric loads &quot;BetterF3&quot; (actually KryptonPlus)
+    → Main.&lt;clinit&gt;() calls Loader.init(Main.class)
+      → Loader extracts gzipped native lib to temp file
+        → System.load()
+          → JNI registers 146 native methods across 19 classes
+            → Main.onInitialize() runs (native) — RAT begins
+</code></pre>
+
+<p>every significant method is <code>native</code>. the java classes are empty shells.</p>
+<h2>analyzing the native binary</h2>
+<pre class="codehilite"><code class="language-bash">$ readelf --dyn-syms x86_64-linux-gnu | grep &quot;FUNC.*GLOBAL&quot; | wc -l
+180
+
+$ readelf -d x86_64-linux-gnu
+  NEEDED: libm.so.6
+  NEEDED: libc.so.6
+</code></pre>
+
+<p>18MB DLL that imports less than a hello world.</p>
+<p>the binary exports 146 <code>JNT_*</code> functions (mapped to java classes), plus a full JNI reflection runtime. the <code>JNT_*</code> functions map to the obfuscated classes:</p>
+<pre class="codehilite"><code>JNT_cx_*  → ConfigManager     (14 funcs, 2.8 MB total)
+JNT_iw_*  → RestApiClient     (8 funcs, 2.2 MB)
+JNT_wl_*  → KryptonClient     (15 funcs, 1.0 MB)
+JNT_lj_*  → Cipher engine     (10 funcs, 976 KB)
+JNT_kj_*  → Key schedule      (5 funcs, 785 KB)
+</code></pre>
+
+<p>the single largest function (<code>JNT_iw_ewj</code>) is 1.03MB of compiled code. it's an async HTTP GET handler. a typical compiled function is a few KB.</p>
+<h2>zero strings</h2>
+<pre class="codehilite"><code class="language-bash">$ strings x86_64-linux-gnu | grep -iE &quot;discord|token|http|api&quot;
+(nothing)
+</code></pre>
+
+<p>all 51,000 strings encrypted. only readable strings are zig runtime errors and linker identification. every URL, class name, method name, API endpoint — encrypted through <code>jnt_decode_string</code> at runtime.</p>
+<h2>mapping the architecture</h2>
+<p>through <code>javap</code> disassembly of all 300+ classes i mapped the entire client.</p>
+<p>the RAT:</p>
+<table>
+<thead>
+<tr>
+<th>obfuscated</th>
+<th>real name</th>
+<th>purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kl</code></td>
+<td>C2Client</td>
+<td>HTTP C2 hub — <code>java.net.http.HttpClient</code> + gson</td>
+</tr>
+<tr>
+<td><code>iw</code></td>
+<td>RestApiClient</td>
+<td>async REST — license validation, command fetch</td>
+</tr>
+<tr>
+<td><code>yp</code></td>
+<td>WebSocketClient</td>
+<td>raw NIO WebSocket for real-time C2</td>
+</tr>
+<tr>
+<td><code>swb</code></td>
+<td>ConnectionHandler</td>
+<td>frame-level connection management</td>
+</tr>
+<tr>
+<td><code>sw</code></td>
+<td>SystemInfo</td>
+<td>fingerprints the machine (OS, user, HWID, hardware)</td>
+</tr>
+</tbody>
+</table>
+<p>dual-channel C2: REST for request/response (license check, config fetch, data exfil) and WebSocket for real-time commands. the WebSocket is hand-rolled RFC 6455 using <code>java.nio.channels.SelectionKey</code> — not a library.</p>
+<p>custom crypto stack — 6 classes, custom block cipher, 8 cipher modes, key expansion function that compiles to 436KB (standard AES-256 key schedule is ~2KB — this is either a custom cipher or heavily inlined).</p>
+<p>also a full cheat client with 20+ modules: KillAura, AimBot, ESP, Freecam, SpeedHack, Scaffold, Reach, Timer, AntiBot, HitboxModifier, AutoReconnect, etc. complete GUI with settings, color picker, keybind editor. all native.</p>
+<h2>string decryption</h2>
+<p>the main challenge. without decrypting strings i can't find the C2 URLs, what data the RAT steals, command protocol, API endpoints.</p>
+<h3>the native decoder</h3>
+<p>the binary exports <code>jnt_decode_string</code> — a 5,454-byte function:</p>
+<pre class="codehilite"><code class="language-c">void jnt_decode_string(uint16_t* buffer, int length, int key);
+</code></pre>
+
+<p>operates in-place on UTF-16. <code>key</code> (0-16) selects one of 17 transformation chains via a jump table. each chain applies reversible bit operations — shifts, masks, XOR with constants, addition, and IEEE 754 float-component packing with masks like <code>0x7fff00000000</code>. the <code>pow()</code> glibc import exists literally for the string decryptor. they encode character values as IEEE 754 double-precision float components.</p>
+<h3>unicorn verification</h3>
+<p>i used unicorn CPU emulator to run the native x86_64 code on my aarch64 machine:</p>
+<pre class="codehilite"><code class="language-python">from unicorn import *
+from unicorn.x86_const import *
+
+mu = Uc(UC_ARCH_X86, UC_MODE_64)
+# map ELF segments...
+
+test_chars = [0x905a, 0x50a1, 0x90a3, 0x90a3, 0xd0a2]
+result = decode_string(mu, test_chars, 16)
+# result: &quot;Hello&quot; ✓
+</code></pre>
+
+<h3>the java bootstrap decoder</h3>
+<p>most strings are decoded by java bootstrap methods, not the native function. each class has a bootstrap method named <code>"0"</code> or <code>"1"</code> handling <code>InvokeDynamic</code> resolution:</p>
+<pre class="codehilite"><code>InvokeDynamic #0:JNT:()Ljava/lang/Object;
+</code></pre>
+
+<p>bootstrap args: <code>[int, encrypted_class, encrypted_method, encrypted_descriptor, int]</code></p>
+<p>the bootstrap decrypts the three strings then calls <code>MethodHandles.Lookup.findStatic/findVirtual/findConstructor</code> with the decrypted names.</p>
+<p>problem: these bootstraps are <strong>heavily obfuscated with goto-spaghetti</strong>. a typical bootstrap has ~650 instructions with 243 goto jumps and 240 unique jump targets. every instruction jumps somewhere else. linear disassembly is meaningless.</p>
+<h3>building a JVM interpreter</h3>
+<p>since i couldn't run the native library on aarch64 linux (no binary exists for my platform), i built a python-based java bytecode interpreter that:</p>
+<ol>
+<li>parses the <code>.class</code> file constant pool, methods, and bootstrap method table</li>
+<li>interprets every java bytecode: stack ops, arithmetic, bitwise, control flow including the goto spaghetti</li>
+<li>simulates <code>StringBuilder.append(char)</code> to capture decoded characters</li>
+<li>intercepts <code>MethodHandles.Lookup.findStatic/findVirtual</code> calls to capture decoded class/method/descriptor names</li>
+<li>runs against all 979 bootstrap entries across 338 class files</li>
+</ol>
+<pre class="codehilite"><code class="language-python">while pc &lt; len(code) and steps &lt; MAX_STEPS:
+    op = code[pc]
+    if op == 0xA7:    # goto
+        offset = int.from_bytes(code[pc+1:pc+3], 'big', signed=True)
+        pc += offset
+    elif op == 0x82:  # ixor
+        b, a = stack.pop(), stack.pop()
+        stack.append((a ^ b) &amp; 0xFFFFFFFF)
+    elif op == 0x92:  # i2c
+        stack.append(stack.pop() &amp; 0xFFFF)
+    # ... 50+ more opcodes ...
+</code></pre>
+
+<p>~1,700 lines of python. ran against all classes, produced decoded strings for every encrypted reference.</p>
+<h2>the deobfuscated architecture</h2>
+<p>with all strings decrypted: <strong>37 java files, 3,064 lines</strong> — complete class/method/field mappings. compilable fabric mod project with gradle, javadoc comments mapping every field back to its obfuscated name.</p>
+<h2>the irony</h2>
+<p>they built:
+- a custom java-to-native transpiler (JNT3) using zig
+- cross-platform native binaries for 4 architectures
+- a custom cryptographic stack with 8 cipher modes
+- IEEE 754 float-component string encryption
+- goto-spaghetti obfuscation with 240+ jump targets per method
+- anti-decompiler tricks that crash CFR and procyon
+- a full cheat client with 20+ modules and custom rendering</p>
+<p>and left the license key in a plaintext file called <code>licenseKey</code>.</p>
+<hr />
+<p><em>analysis by the idktheflag team. tools: recaf 4.x, javap, readelf, objdump, python, unicorn engine.</em></p></article><section class='box' id='comments' data-post='9'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

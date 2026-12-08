@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>how we built a self-hosted ctf platform (from scratch-ish) - riverxia</title>
+<meta name="description" content="Custom CTFd deployment with Cloudflare Tunnel, per-player instancing, WebSocket bridge for nc challenges, and a theme that actually looks good.">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>how we built a self-hosted ctf platform (from scratch-ish)</h1><p class='dim'>2026-03-26 <a class='tag' href='/blog/?tag=ctf'>ctf</a> <a class='tag' href='/blog/?tag=infra'>infra</a> <a class='tag' href='/blog/?tag=selfhost'>selfhost</a></p><article class='box'><h1>why self-host?</h1>
+<p>we wanted to practice. not "do random CTFs when they happen" practice — actual controlled "here are challenges we wrote for each other" practice. the kind where you can leave challenges up for weeks.</p>
+<p>hosted CTFd costs money and doesn't let you do per-player docker containers. so we self-hosted. on a teammate's home server. in ohio. through a cloudflare tunnel. because why make anything easy.</p>
+<h2>the stack</h2>
+<ul>
+<li>CTFd — open source, flask-based</li>
+<li>docker swarm — orchestrates challenge containers</li>
+<li>ctfd-whale — CTFd plugin for per-player container provisioning</li>
+<li>frp (v0.48) — routes traffic to dynamically provisioned containers</li>
+<li>cloudflare tunnel — exposes everything without opening ports</li>
+<li>nginx — reverse proxy, subdomain routing</li>
+<li>custom theme — default CTFd theme is boring</li>
+</ul>
+<p>all orchestrated with docker compose. starts with one command.</p>
+<h2>the architecture</h2>
+<pre class="codehilite"><code>Player's Browser
+  → Cloudflare (TLS termination, free wildcard cert)
+    → cloudflared tunnel
+      → nginx
+        ├── main site          → CTFd
+        ├── challenge instances → frps → per-player Docker containers
+        └── private registry   → Docker Registry v2
+</code></pre>
+
+<p>every challenge instance gets a unique subdomain: <code>&lt;uuid&gt;-ctf.domain.tld</code>. wildcard SSL covers <code>*.domain.tld</code> — <code>abc123-ctf.domain.tld</code> just works. no per-challenge cert provisioning, no port forwarding.</p>
+<h2>the theme</h2>
+<p>CTFd's default theme looks like every other CTFd instance. we rewired it to match our site — dark background, red accents, terminal aesthetic.</p>
+<p>CTFd themes are jinja2 templates + SCSS compiled with vite. copied the <code>core</code> theme and:</p>
+<ul>
+<li>colors: bootstrap variable overrides — <code>$body-bg: #0d1117</code>, <code>$primary: #ff4b4b</code>, <code>$card-bg: #161b22</code></li>
+<li>fonts: replaced lato/raleway with atkinson hyperlegible</li>
+<li>dark mode only: gutted the toggle, forced <code>data-bs-theme="dark"</code></li>
+<li>animations: cards lift on hover, challenge buttons glow red, CRT scanlines, blinking cursor on prompts</li>
+<li>navbar: red bottom border, blur backdrop</li>
+</ul>
+<p>builds with <code>npx vite build</code>. select it in the admin panel, works.</p>
+<h2>per-player instancing</h2>
+<p>CTFd doesn't natively support per-player containers. ctfd-whale handles it:</p>
+<ol>
+<li>player clicks "Launch"</li>
+<li>ctfd-whale creates a docker swarm service</li>
+<li>unique flag injected via <code>FLAG</code> env var</li>
+<li>frp registers a subdomain route</li>
+<li>player gets <code>https://uuid-ctf.domain.tld/</code></li>
+<li>container auto-destroys after timeout</li>
+</ol>
+<p>the gotchas:</p>
+<ul>
+<li><strong>frp version matters.</strong> ctfd-whale sends INI-format config to frpc's admin API. frp v0.50+ switched to TOML/JSON. we pinned to v0.48.0.</li>
+<li><strong>the <code>[common]</code> section.</strong> frpc 0.48's admin API returns config without <code>[common]</code>, but the reload endpoint requires it. had to manually set the config template in CTFd's database.</li>
+<li><strong>docker socket permissions.</strong> CTFd runs as non-root. docker socket needs root. set <code>user: root</code> in docker-compose. it's a home server, not fort knox.</li>
+<li><strong>the docker python package.</strong> ctfd-whale pins <code>docker==4.1.0</code> which doesn't work with <code>urllib3&gt;=2.0</code>. bumped to <code>docker&gt;=7.0.0</code>.</li>
+</ul>
+<h2>the nc challenge problem</h2>
+<p>web challenges work great with subdomain routing. but pwn/nc challenges need raw TCP — and cloudflare tunnel doesn't proxy arbitrary TCP.</p>
+<p>options we considered:
+- port forwarding on the router → server operator has to configure things (bad)
+- tailscale VPN → everyone installs software (bad)
+- <code>cloudflared access tcp</code> on client side → everyone installs a binary (bad)</p>
+<p>our solution: <strong>websocket bridge</strong>. challenge containers run a python WebSocket server on port 80 that spawns the challenge binary and bridges stdin/stdout over WebSocket. from the outside it's HTTP — goes through the tunnel like any web challenge.</p>
+<p>players connect with pwntools via a custom <code>connect.py</code> wrapper or websocat from the CLI. we built a base docker image (<code>base-nc</code>) with the bridge baked in. challenge authors extend it:</p>
+<pre class="codehilite"><code class="language-dockerfile">FROM base-nc
+COPY chall.py /app/chall.py
+ENV CHALL_CMD=&quot;python3 /app/chall.py&quot;
+</code></pre>
+
+<p>we also registered a custom netcat challenge type in CTFd. when a player launches one, the UI shows connection instructions auto-filled with the instance URL.</p>
+<h2>the remote workflow</h2>
+<p>i'm in NYC. the server is in ohio. i never SSH in (except for building challs and every other thing because i'm on aarch64 [asahi linux] and we're targeting amd64).</p>
+<p>pushing challenges: <code>./build-challenges.sh my-chall</code> builds locally and pushes through the cloudflare tunnel to a private docker registry at <code>reg-ctf.domain.tld</code>.</p>
+<p>updating CTFd: push to git. a <code>deployer</code> container polls every 2 minutes, auto-pulls, restarts if config changed.</p>
+<p>admin: just the web UI. everything else is automated.</p>
+<h2>the cloudflare tunnel saga</h2>
+<p>dashboard-created tunnels override local config. we needed wildcard subdomain routing (<code>*.domain.tld</code>) but the dashboard UI doesn't accept <code>*</code>. and since dashboard tunnels push their config remotely, our local <code>config.yml</code> was being ignored.</p>
+<p>fix: create a <strong>CLI-managed tunnel</strong> instead. <code>cloudflared tunnel create</code> from the CLI produces a tunnel that reads local config and doesn't get overridden.</p>
+<pre class="codehilite"><code class="language-yaml"># cloudflared config.yml
+tunnel: &lt;tunnel-id&gt;
+credentials-file: /etc/cloudflared/credentials.json
+
+ingress:
+  - hostname: &quot;*.domain.tld&quot;
+    service: http://nginx:80
+  - hostname: domain-ctf.domain.tld
+    service: http://nginx:80
+  - service: http_status:404
+</code></pre>
+
+<h2>lessons learned</h2>
+<ul>
+<li>pin your versions. frp, docker-py, everything. upstream breaking changes will ruin your day.</li>
+<li>SELinux hates bind mounts. on fedora, every volume mount needs <code>:z</code> or <code>security_opt: - label:disable</code>. or just <code>setenforce 0</code> if you're on asahi and didn't ask for SELinux anyway.</li>
+<li>named volumes &gt; bind mounts for anything you want to survive. <code>.data/</code> directories get deleted when you <code>rm -rf</code> the repo.</li>
+<li>dashboard tunnels vs CLI tunnels: if you need wildcards, use CLI.</li>
+<li>if ctfd-whale's frpc integration breaks, check that the config template has <code>[common]</code> with the token. this took an embarrassing amount of time.</li>
+</ul>
+<h2>the result</h2>
+<p>fully self-hosted CTF platform. challenges launch with one click, each player gets their own container with a unique flag, everything through cloudflare, i push challenges from anywhere, server operator runs one script and forgets about it.</p>
+<p>total cost: $0. cloudflare free tier + a computer that was already running.</p>
+<p>this is actually physically better than picoCTF's config, which also uses docker instead of k8s for some reason. ivan, what the ACTUAL FUCK are you doing. you are the largest CTF, period. our ohio home server setup works better than yours.</p>
+<p>was it worth the 14 hours of debugging? ask me after the first practice session.</p></article><section class='box' id='comments' data-post='8'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

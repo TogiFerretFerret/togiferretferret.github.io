@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>neovim is the goat (a tour of my dots: 70 plugins and one casing script) - riverxia</title>
+<meta name="description" content="why i live in neovim, shown with receipts from my own config. 17 language servers in 64 lines, competitive programming on two keys, a python script that generates every capitalization of my commands, tetris, and a commit workflow that tells you what song i was listening to.">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>neovim is the goat (a tour of my dots: 70 plugins and one casing script)</h1><p class='dim'>2026-10-25 <a class='tag' href='/blog/?tag=neovim'>neovim</a> <a class='tag' href='/blog/?tag=vim'>vim</a> <a class='tag' href='/blog/?tag=lua'>lua</a> <a class='tag' href='/blog/?tag=tooling'>tooling</a> <a class='tag' href='/blog/?tag=devops'>devops</a></p><article class='box'><h1>neovim is the goat</h1>
+<p>the readme of my neovim config says, in full:</p>
+<blockquote>
+<p>actually high quality neovim dots</p>
+<p>built from the ground up by me
+don't expect competence
+installation: something?? i dont remember</p>
+</blockquote>
+<p>and the repo description on github says "i actually worked hard on this". both of those are true at the same time, which is the most neovim thing imaginable.</p>
+<p>the repo is <a href="https://github.com/TogiFerretFerret/nvim-dots">nvim-dots</a>. i wrote it by hand, and over the last year ai has helped fix parts of it. here's why i'd pick neovim over anything else, with receipts from my own config.</p>
+<h2>1. the config is code, and it's mine</h2>
+<p>my config is about <strong>1,500 lines of lua</strong>, spread over 69 small files, managed by <code>lazy.nvim</code>, with a <code>lazy-lock.json</code> that pins every plugin to an exact commit. everything my editor does is a file i can open and read.</p>
+<p>that matters more than it sounds. nothing is hidden in a settings gui. when something is annoying, i can find the line responsible, because i probably wrote it.</p>
+<p>it's not tidy. a comment at the top of my keybinds file reads:</p>
+<pre class="codehilite"><code class="language-lua">-- TODO: Refactor keybinds to be more organized (date: never [will do never, probably])
+</code></pre>
+
+<p>and my git log has commit messages like <code>fix</code>, <code>some</code>, <code>something somewhere once</code>, <code>LYRICS</code>, and <code>wait i never fixed dat before?</code>. this is what 80 honest commits look like. (the config is older than the repo, as the readme admits: "i started pushing it to git only recently but its older trust".)</p>
+<h2>2. one editor, seventeen languages, sixty-four lines</h2>
+<p>my main project is a monorepo with go, c++ and python in it (zig as the toolchain, and rust in my other projects). in most editors that's a plugin and a settings screen per language, and a pile of things that break after an update.</p>
+<p>in mine, language servers are one list in one 64-line file:</p>
+<pre class="codehilite"><code class="language-lua">local servers = {
+  &quot;lua_ls&quot;, &quot;jsonls&quot;, &quot;html&quot;, &quot;cssls&quot;, &quot;yamlls&quot;, &quot;eslint&quot;, &quot;eslint_d&quot;,
+  &quot;pyright&quot;, &quot;rust_analyzer&quot;, &quot;ast_grep&quot;, &quot;zls&quot;, &quot;qmlls&quot;,
+  &quot;arduino_language_server&quot;, &quot;clangd&quot;, &quot;gopls&quot;, &quot;jdtls&quot;, &quot;gdscript&quot;,
+}
+
+for _, server_name in ipairs(servers) do
+  local opts = { autostart = true }
+  -- ...a couple of per-server tweaks...
+  vim.lsp.config(server_name, opts)
+  vim.lsp.enable(server_name)
+end
+</code></pre>
+
+<p>17 servers, plus <code>ts_ls</code> and <code>astro</code> set up separately with a fallback that looks for the typescript library in <code>frontend/node_modules</code> when it's not at the root (monorepos!). the important part is <code>vim.lsp.config</code> and <code>vim.lsp.enable</code>: that's neovim's <strong>built-in</strong> lsp api. no framework in between. clangd for the engine, gopls for the server, <code>zls</code> for zig, <code>rust_analyzer</code> for the rust things. one setup, every language.</p>
+<p>snippets are native too. i use <code>vim.snippet</code>, neovim's own snippet engine, with <code>ctrl-n</code> and <code>ctrl-p</code> to jump between placeholders. (the snippet plugin i used to have, luasnip, got removed in a memory-trimming pass. more on that below.)</p>
+<h2>3. competitive programming on two keys</h2>
+<p>this is the part i'm proudest of. (i do competitive programming. it's on the front page of this site.)</p>
+<pre class="codehilite"><code class="language-lua">vim.keymap.set(&quot;n&quot;, &quot;&lt;M-p&gt;&quot;, function() vim.cmd[[CompetiTest receive problem]] end)
+vim.keymap.set({&quot;n&quot;,&quot;v&quot;,&quot;i&quot;}, &quot;&lt;M-r&gt;&quot;, function() vim.cmd[[CompetiTest run]] end)
+</code></pre>
+
+<ul>
+<li><strong>alt+p</strong> waits for a problem from the browser and creates the sample test cases automatically. i click the extension on a codeforces page and the tests show up in my editor.</li>
+<li><strong>alt+r</strong> compiles with <code>g++ -std=c++20 -O2 -DLOCAL_JUDGE -lm</code>, runs every sample test and shows pass or fail in a floating window.</li>
+</ul>
+<p>on top of that i have a few local plugins from my cptools folder: <code>cfsubmit</code>, a cses submit plugin and <code>usaco-tools</code>. the loop of read problem, write code, test it and submit all lives in the editor.</p>
+<h2>4. the python script that generates every capitalization of a command</h2>
+<p>this one is dumb, and i love it.</p>
+<p>vim command abbreviations are case-sensitive. i type fast and my pinky is sometimes late on shift, so <code>:Crun</code> or <code>:cRun</code> or <code>:CRUN</code> gives me "not an editor command". that's annoying when you're trying to run a test case.</p>
+<p>so i wrote a script, <code>rns.py</code>, that reads a list of command pairs and generates <strong>every possible capitalization</strong> of each one as a vim abbreviation. <code>pairs.txt</code> has 16 entries (like <code>crun</code> becoming <code>CompetiTest run</code>, plus <code>ct</code>, <code>q</code>, <code>qa</code> and <code>wq</code>), and the script spits out a file with 108 abbreviation lines:</p>
+<pre class="codehilite"><code class="language-vim">ca crun CompetiTest run
+ca Crun CompetiTest run
+ca cRun CompetiTest run
+ca CRun CompetiTest run
+ca crUn CompetiTest run
+&quot; ...and so on, for every casing
+</code></pre>
+
+<p>so <code>crun</code>, <code>Crun</code>, <code>cRuN</code> and <code>CRUN</code> all do the same thing. i have a generator script whose job is forgiving my typing. best use of python all year.</p>
+<h2>5. my editor has games in it</h2>
+<p>here's the bit that makes people stare. my config includes:</p>
+<ul>
+<li><strong>tetris</strong> and <strong>minesweeper</strong>, both inside neovim</li>
+<li>a <strong>typing test</strong></li>
+<li>an <strong>epub reader</strong></li>
+<li><strong>synced lyrics in the statusline</strong>: a 160-line lualine plugin of mine that shows the current line of the song from <code>lrcsnc</code> (my own fork of it, fed by my fork of <code>lazyspotify</code> that adds synced lyrics), wired in as a statusline component. <a href="all-my-dots.html">the dots post</a> has the whole chain. the commit that added it is literally named <code>LYRICS</code></li>
+<li><strong>discord rich presence</strong>, using my own plugin, <code>presencectl.nvim</code></li>
+<li>a <strong>pomodoro timer</strong> wired into telescope</li>
+</ul>
+<p>i'm not claiming a text editor <em>should</em> have tetris. i'm saying that when the whole editor is a pile of lua you can read, adding tetris takes about a minute, and that's a good sign about the architecture.</p>
+<h2>6. my commits tell you what i was listening to</h2>
+<p>my commit workflow is a fish function. i type <code>gitsic</code> and it does three things:</p>
+<pre class="codehilite"><code class="language-fish">git add .
+git commit -m &quot;(acm) Currently Listening To: $(playerctl metadata title) - $(playerctl metadata artist)&quot;
+git push
+</code></pre>
+
+<p>so a lot of my commits in my git history look like this:</p>
+<pre class="codehilite"><code>(acm) Currently Listening To: We are - ONE OK ROCK
+(acm) Currently Listening To: Walk This Way! - Kano
+</code></pre>
+
+<p>there's a second function, <code>gitsick</code>, for when the song title is in japanese: it pipes the title and artist through <code>kakasi</code> to romanize them first, and tags the commit <code>(acm-kakasi)</code>. this has nothing to do with neovim. it just lives in the same terminal-shaped corner of my life, and it makes my history a playlist.</p>
+<h2>7. the costs, honestly</h2>
+<p>it isn't free:</p>
+<ul>
+<li><strong>70 plugins is a lot.</strong> every plugin is something that can break after an update. the lockfile pins versions, which helps, and i still have a readme that says "installation: something?? i dont remember".</li>
+<li><strong>memory.</strong> at one point my editor used too much, so i went through trimming: a github copilot agent made a few commits on october 20, 2025 removing neorg and luasnip and turning off the minimap and file tree auto-open. (it's 4 of the 80 commits. every other commit is me, under three different git names. and i won't pretend that's the only help i've had from ai along the way.)</li>
+<li><strong>there's a learning curve.</strong> modal editing feels wrong at first and then feels like the only way to edit text.</li>
+<li><strong>you build your own editor.</strong> that's the entire point, and it's also a lot of weekends.</li>
+</ul>
+<h2>why i'd still pick it every time</h2>
+<ol>
+<li><strong>it runs wherever a terminal does.</strong> over ssh, in a tmux session, on a server with no gui. there's even a plugin in my config for mounting a remote filesystem. i've also used it headless with lsp diagnostics as part of checking engine code.</li>
+<li><strong>everything is composable.</strong> the editor, the language servers, the test runner, the build tool and git all talk to each other through the terminal.</li>
+<li><strong>it's a language, not an app.</strong> i can read the code, fix it, and share it. (the repo is public.)</li>
+<li><strong>my hands never leave the keyboard.</strong> that is the whole product.</li>
+<li><strong>it's scriptable all the way down.</strong> a casing generator, a lyrics statusline and tetris are all just lua and a bit of python.</li>
+</ol>
+<p>neovim isn't popular because it's easy. it's popular because once you've built your own editor, you can't go back to using someone else's.</p></article><section class='box' id='comments' data-post='nvim-is-the-goat'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

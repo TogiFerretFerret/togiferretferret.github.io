@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>i themed my webmail like geocities and the whole inbox went invisible - riverxia</title>
+<meta name="description" content="turning roundcube into a 1997 homepage, and the css selector that matched an attribute roundcube never changes, which hid every email i opened. plus the white reading pane, the starfield that leaked into forms, and a screenshot method that doesn&#x27;t need my real inbox.">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>i themed my webmail like geocities and the whole inbox went invisible</h1><p class='dim'>2026-10-24 <a class='tag' href='/blog/?tag=css'>css</a> <a class='tag' href='/blog/?tag=roundcube'>roundcube</a> <a class='tag' href='/blog/?tag=webdev'>webdev</a> <a class='tag' href='/blog/?tag=debugging'>debugging</a> <a class='tag' href='/blog/?tag=design'>design</a></p><article class='box'><h1>i themed my webmail like geocities and the whole inbox went invisible</h1>
+<p>my website is a deliberate 1997 geocities page: starfield background, a chunky title with a drop shadow, ridge borders, a scrolling marquee. at some point i looked at my webmail, which was roundcube's default skin (clean, modern, and absolutely nothing like the rest of my site), and thought: no. that has to match.</p>
+<p>so i put roundcube in a geocities costume. here are the screenshots, then the part where i couldn't read my own email.</p>
+<p><img alt="the webmail login page: a starfield background and a small bordered box with a yellow &quot;riverxia.sh&quot; title banner and a yellow login button" src="assets/webmail-login.png" /></p>
+<p><img alt="the webmail inbox: a navy interface with a yellow selected folder, a pink compose button, a message list with white text on navy, and a white reading pane showing a newsletter" src="assets/webmail-message.png" /></p>
+<p>(everything in those screenshots is fake mail seeded into a throwaway account. more on that at the end.)</p>
+<h2>how the costume works</h2>
+<p>roundcube lets you add a tiny plugin. mine is a few lines of php whose entire job is to load <strong>one css file</strong> on every page. all the styling lives in that file, mounted into the container, so roundcube updates can't wipe it. it sits on top of roundcube's default skin and just overrides colors, fonts and borders.</p>
+<p>the first version was a cute, cluttered, hard-to-read mess, and i couldn't read my own inbox. i'll get to why.</p>
+<h2>bug 1: a background that wasn't</h2>
+<p>my starfield was two radial gradients layered on a dark color. nothing showed up. the page stayed white.</p>
+<p>the css shorthand <code>background:</code> requires the plain color to come <strong>last</strong> in a stack of layers. i'd put it first. an invalid shorthand isn't a warning, it just throws the whole declaration away. moving the color to the end, or splitting it into <code>background-color</code> and <code>background-image</code>, fixed it.</p>
+<h2>bug 2: the invisible emails</h2>
+<p>this one's the good one.</p>
+<p>roundcube shows an empty-state graphic in the preview pane before you pick a message: a big pale logo on white, which looked terrible on my navy theme. i wanted it gone, so i wrote a rule to hide it:</p>
+<pre class="codehilite"><code class="language-css">iframe[src*=&quot;watermark&quot;] { opacity: 0; }
+</code></pre>
+
+<p>the placeholder is a page called <code>watermark.html</code> loaded into an iframe, so matching on <code>src</code> felt perfectly reasonable. it worked: the logo vanished.</p>
+<p>and then <strong>every email i opened was invisible too.</strong></p>
+<p>roundcube doesn't change the iframe's <code>src</code> <em>attribute</em> when you open a message. it loads the message by setting the frame's location directly, so the attribute still says <code>watermark.html</code> forever, even while the frame is showing a message. my rule matched the iframe the entire time and hid whatever was inside it. i had built a theme where reading mail was impossible.</p>
+<p>the fix is to hide the placeholder only when nothing is selected:</p>
+<pre class="codehilite"><code class="language-css">body:not(:has(table.messagelist tr.selected)) iframe#messagecontframe { opacity: 0; }
+</code></pre>
+
+<p><code>:has()</code> lets the css look at the <em>selection state of the list</em>, which is the thing that actually changes.</p>
+<h2>a misdiagnosis i'm not proud of</h2>
+<p>at one point the new styling wasn't showing up in a screenshot, and my coding agent announced "the new css isn't being served" and started checking the deploy. the css <em>was</em> being served. the screenshot was stale, because the script that retakes it hadn't actually run. we blamed the server for a picture nobody had re-taken. the evidence was a timestamp on a png, and nobody looked at it.</p>
+<h2>bugs 3 to 5: small crimes</h2>
+<ul>
+<li><strong>the mysterious empty boxes.</strong> each message row had a little empty square on the right. they were the flag icons, and i'd earlier given them a beveled border for a retro look. the border applied to the <em>empty</em> icon too. removing it fixed it.</li>
+<li><strong>buttons on top of the text.</strong> hovering a row pops up a little bar of flag and delete buttons that covers the sender and date. i hid it. you can still flag and delete from the toolbar.</li>
+<li><strong>the starfield leaking into forms.</strong> the settings pages are loaded inside iframes, and the page behind the text was the starfield showing through the form labels, which made them hard to read. i'd written a rule for <code>body.iframe</code>. roundcube puts the <code>iframe</code> class on the <strong><code>&lt;html&gt;</code></strong> element, not <code>&lt;body&gt;</code>. same selector, one level off, nothing matched.</li>
+</ul>
+<h2>the big design change: the reading pane is just white</h2>
+<p>when i tried to make the <em>emails themselves</em> match the theme, i forced a cream background and dark text on every message with <code>!important</code>. that worked for plain text.</p>
+<p>then i seeded a test newsletter that brought its own dark background and light text. my forced cream background clashed with the mail's own styling, and the heading, which was white, disappeared into the cream.</p>
+<p>the lesson is that <strong>you don't get to restyle someone else's html email.</strong> each mail knows what colors it wants. so i did two things:</p>
+<ol>
+<li>removed every <code>!important</code> override on message content, so the mail's own inline styles win</li>
+<li>made the whole reading view one plain white page: subject, sender block, attachment bar and body, all on white with dark text</li>
+</ol>
+<p>now a normal mail looks normal, and a mail with its own dark design keeps it. the rest of the interface keeps the geocities look. it was a big readability win for almost no code.</p>
+<h2>how i took screenshots without showing my inbox</h2>
+<p>i didn't want to screenshot my real mail. so every time i changed the css:</p>
+<ol>
+<li>create a throwaway mailbox with a random password</li>
+<li>seed it with a few fake messages over imap: plain text, a light newsletter, a dark newsletter, a reply with quoted text</li>
+<li>log in with a headless browser and take screenshots of the login, inbox, message, compose and settings pages</li>
+<li><strong>delete the mailbox</strong>, its mail and roundcube's saved profile for it</li>
+</ol>
+<p>when a style didn't apply, i'd ask the browser what was <em>actually</em> on top at a pixel, with <code>document.elementsFromPoint(x, y)</code>. that call told me exactly which element was painting the grey patch i couldn't track down. it beats guessing at selectors.</p>
+<h2>lessons</h2>
+<ol>
+<li><strong>match on state, not on attributes that look like state.</strong> an <code>src</code> attribute that never changes isn't a switch.</li>
+<li><strong>check what's really being shown before blaming the server.</strong> i lost time to a stale screenshot.</li>
+<li><strong>don't force colors on content you don't own.</strong> let html email keep its own look.</li>
+<li><strong>an invalid css declaration fails silently.</strong> if something doesn't show up, suspect the syntax before the cascade.</li>
+<li><strong>look at the element, not the rule.</strong> <code>elementsFromPoint</code> in a headless browser is a debugger for "why is this patch grey".</li>
+</ol></article><section class='box' id='comments' data-post='geocities-webmail'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>reversing my school&#x27;s lms login with mitmproxy - riverxia</title>
+<meta name="description" content="my school&#x27;s lms changed its sign-in endpoints and broke my hand-written client. i recorded a real browser session with mitmproxy and rebuilt the login from the capture. a b2c + google flow with a two-host cookie handoff, an api that says &quot;expired&quot; four different ways, and a login trick that only works because the page fails.">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>reversing my school&#x27;s lms login with mitmproxy</h1><p class='dim'>2026-09-30 <a class='tag' href='/blog/?tag=reversing'>reversing</a> <a class='tag' href='/blog/?tag=mitmproxy'>mitmproxy</a> <a class='tag' href='/blog/?tag=python'>python</a> <a class='tag' href='/blog/?tag=writeup'>writeup</a></p><article class='box'><h1>reversing my school's lms login</h1>
+<p>my school's lms (a blackbaud k-12 deployment) changed its sign-in endpoints one day, and my hand-written client for it just... died. the old endpoints <code>azureadb2c/state</code> and <code>azureadb2c/callback/bbid/B2C_1A_OIDC</code> started returning 404.</p>
+<p>so i did what you do when someone changes an api on you without telling you: i recorded a real browser session and read the dump.</p>
+<p>(i'll write <code>&lt;school&gt;</code> for my school's hostname and <code>&lt;user&gt;</code> for my username. no tokens, cookies, ids or emails in here, and the raw captures stay on my machine because they contain my live session.)</p>
+<h2>the setup</h2>
+<p>i already had a client called bromine, part of a custom frontend i'd built for the same lms. it had two problems. the endpoints were gone, and it parsed <code>Set-Cookie</code> by array position (<code>split(";")[9]</code>, <code>split(";")[6]</code>), which is exactly as fragile as it sounds.</p>
+<p>before going back to a capture, i'd tried a few things for the <em>login itself</em>, and they all lost:</p>
+<ul>
+<li><strong>a full web proxy (ultraviolet + wisp):</strong> too heavy, and the public wisp instances were geoblocked or flagged by google.</li>
+<li><strong>mitmproxy / a hosts-file MITM as the login mechanism:</strong> works, but needs a local CA to be trusted.</li>
+<li><strong>playwright:</strong> my daily browser is a firefox fork that playwright can't drive.</li>
+<li><strong>what i landed on:</strong> a tiny local listener plus a userscript.</li>
+</ul>
+<p>the irony is that mitmproxy lost as the <em>login mechanism</em> and came right back as the <em>analysis tool</em>.</p>
+<h2>the captures</h2>
+<p>two recordings, both of me logging in and clicking around:</p>
+<table>
+<thead>
+<tr>
+<th>capture</th>
+<th>size</th>
+<th>flows</th>
+<th>time</th>
+<th>what's in it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>flows</code></td>
+<td>26,039,946 bytes</td>
+<td>911</td>
+<td>2 min 58 s</td>
+<td>login, then browsing the lms</td>
+</tr>
+<tr>
+<td><code>flows-tasks</code></td>
+<td>1,815,025 bytes</td>
+<td>153</td>
+<td>1 min 16 s</td>
+<td>login, then creating/ticking/deleting a throwaway personal task</td>
+</tr>
+</tbody>
+</table>
+<p>26 mb is too much to read by eye, so i started with the shape, not the bodies: <code>mitmdump -nr flows -v "~u azureadb2c/v2/state"</code>, and the same for <code>callback</code>, <code>oauth2/token</code> and <code>session/csrf</code>. then a small script using mitmproxy's <code>FlowReader</code> to list every distinct <code>(method, normalized path)</code>.</p>
+<p>(first attempt died with <code>ModuleNotFoundError: No module named 'mitmproxy'</code>. <code>uv run --with mitmproxy</code> fixed it.)</p>
+<h2>the new login</h2>
+<p>here's the new sign-in as it appears in the capture (host, path, status):</p>
+<pre class="codehilite"><code class="language-text">POST sts.sky.blackbaud.com   /azureadb2c/v2/state        200   &lt;- replaces the old .../azureadb2c/state
+GET  id.blackbaud.com        .../B2C_1A_OIDC/oauth2/v2.0/authorize   302
+GET  accounts.google.com     /o/oauth2/v2/auth           200   (the google sign-in)
+POST id.blackbaud.com        .../oauth2/authresp         302
+GET  sts.sky.blackbaud.com   /azureadb2c/v2/callback/bbid 302   &lt;- carries ?state&amp;code
+POST sts.sky.blackbaud.com   /oauth2/token               200
+POST sts.sky.blackbaud.com   /session/csrf               200
+POST sts.sky.blackbaud.com   /oauth2/token               200
+POST sts-sso.myschoolapp.com /cookie                     302   &lt;- hands off to the school's host
+POST sts-sso.myschoolapp.com /oauth2/token               200
+POST sts-sso.myschoolapp.com /session/renew|csrf|ttl     200   &lt;- then repeats as a keep-alive loop
+</code></pre>
+
+<p>three services are involved:</p>
+<ul>
+<li><strong><code>id.blackbaud.com</code>:</strong> azure b2c, the identity provider, which hands off to google.</li>
+<li><strong><code>sts.sky.blackbaud.com</code>:</strong> blackbaud's token service.</li>
+<li><strong><code>sts-sso.myschoolapp.com</code> and <code>&lt;school&gt;.myschoolapp.com</code>:</strong> the school's sso and the lms itself, where a cookie called <code>t</code> authenticates api calls.</li>
+</ul>
+<p>the shape that my library ended up implementing:</p>
+<ol>
+<li><code>POST .../azureadb2c/v2/state</code> returns a <code>state</code> value. build the authorize url from it and open it in the browser.</li>
+<li>you sign in with google, and the browser lands on <code>.../v2/callback/bbid?state=...&amp;code=...</code>.</li>
+<li>exchange that <code>code</code> for an <code>AuthSvcToken</code> cookie, then <code>POST /session/csrf</code> and <code>POST /oauth2/token</code>.</li>
+<li><code>POST sts-sso/cookie</code>, then <code>POST sts-sso/oauth2/token</code>, then <code>GET /api/bbid/login?loginTypeId=1</code>, which finally sets the lms cookie <code>t</code>.</li>
+<li><code>session/renew</code> rotates credentials later, which is what lets the app mint a new <code>t</code> without opening a browser.</li>
+</ol>
+<h2>the capture trick</h2>
+<p>this is my favorite part. the hard step is getting the single-use <code>code</code> out of the redirect without a proxy, a headless browser, or touching the login page.</p>
+<p>the trick is that the app registers the login attempt from code, so <em>the browser you sign in with never got the state cookie</em>. when google redirects back, the callback page fails and renders an error instead of redirecting. that failure leaves the <code>code</code> sitting in the url, readable. so a userscript just posts the url to a local listener:</p>
+<pre class="codehilite"><code class="language-js">// the TUI/login.py registered the login attempt from code, so this browser lacks the
+// state cookie and the callback renders an error page instead of redirecting.
+// That leaves the single-use `code` sitting in the URL for us to hand over.
+GM_xmlhttpRequest({ method: &quot;POST&quot;, url: &quot;http://127.0.0.1:8420/cb&quot;, data: location.href, ... });
+</code></pre>
+
+<p>661 bytes of javascript. no proxy, no CA, no browser automation. the page "fails" and the failure is the feature.</p>
+<h2>war stories</h2>
+<p><strong>1. http 400 on the school handoff.</strong> after step 4 i got <code>sts-sso/cookie: unexpected HTTP 400</code>, with this body:</p>
+<pre class="codehilite"><code class="language-json">{&quot;errors&quot;:{&quot;StsDestinationUrl&quot;:[&quot;The StsDestinationUrl field is required.&quot;]},&quot;type&quot;:&quot;urn:blackbaud:model-validation-error&quot;,...}
+</code></pre>
+
+<p>the <code>/cookie</code> form needs a <code>stsDestinationUrl</code> field that my first reconstruction left out. add it, done.</p>
+<p><strong>2. two cookies with one name.</strong> the sign-in sets <code>AuthSvcToken</code> on <em>two different hosts</em> (the token service and the school's sso), and mixing them up breaks later steps. the fix was to stop treating cookies as one jar and track them per phase, by name instead of by position. the rust test for it is named <code>the_login_flow_keeps_the_two_auth_svc_tokens_apart</code>, which i'm pretty proud of.</p>
+<p><strong>3. "expired" has four faces.</strong> a stale <code>t</code> cookie produced a 302, or a 401, or a 403, or a 200 with an anonymous page. worse, a genuine 403 (a teacher not sharing their gradebook, say) looks the same as an expired token. so:</p>
+<ul>
+<li>a 302 or 401 means expired,</li>
+<li>a 403 means expired <em>only if</em> <code>/api/webapp/userstatus</code> says <code>TokenValid</code> is false,</li>
+<li>a 200 whose context has no <code>UserId</code> also means expired.</li>
+</ul>
+<p>a real refusal becomes its own separate error. in the rust client:</p>
+<pre class="codehilite"><code class="language-rust">if status.as_u16() == 401 || status.is_redirection() { return Err(Error::SessionExpired); }
+if status.as_u16() == 403 &amp;&amp; !self.token_valid() { return Err(Error::SessionExpired); }
+</code></pre>
+
+<p><strong>4. the assignment center lies about things due today.</strong> i found this by comparing the center's status for an item against the assignment's <em>own</em> record for the same item. they disagree for the missing/overdue/due-today buckets, so the fix is to take the status from the item's own record there (a rust constant called <code>STALE_STATUS_BUCKETS</code>).</p>
+<p><strong>5. the gradebook's 403.</strong> <code>hydrategradebook</code> returns 403 unless you send <code>studentUserId</code>. also, the school hides cumulative grades (<code>Access.HasCumulativeAccess</code> is false), so only per-assignment scores are available and any total is just points earned / points possible, unweighted.</p>
+<p><strong>6. task links can't be removed by omission.</strong> at some point i asked "why can't we remove a link once set?" the task edit endpoint takes the <em>full object</em>, and omitting <code>SectionId</code>/<code>AssignmentId</code> is what unlinks. my first edit method preserved the old link, which is why it looked impossible.</p>
+<h2>numbers</h2>
+<table>
+<thead>
+<tr>
+<th>thing</th>
+<th>value</th>
+<th>where it came from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>distinct hosts in the first capture</td>
+<td>37</td>
+<td>count of <code>request.host</code></td>
+</tr>
+<tr>
+<td>busiest hosts</td>
+<td>295 lms, 138 cdn, 101 <code>src-e1</code>, 70 <code>sts-sso</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td>distinct lms <code>/api/</code> endpoints</td>
+<td>86 (30 in the tasks capture)</td>
+<td>normalized <code>(method, path)</code></td>
+</tr>
+<tr>
+<td>responses by type</td>
+<td>321 json, 146 html, 124 jpeg, 61 js</td>
+<td><code>content-type</code></td>
+</tr>
+<tr>
+<td>auth-related flows</td>
+<td>89 and 51</td>
+<td>hosts with <code>sts</code>, <code>id.blackbaud</code>, <code>accounts.google</code>, <code>b2c</code></td>
+</tr>
+</tbody>
+</table>
+<p>one read of one capture each, nothing averaged.</p>
+<h2>rough edges</h2>
+<ul>
+<li>i only wrapped about a third of the 86 endpoints. the rest are written up as "reads worth wrapping".</li>
+<li>login still depends on a userscript and a fixed local port (8420).</li>
+<li>the captures contain live session cookies and bearer tokens. they don't go in a repo, and they shouldn't sit in a downloads folder either.</li>
+</ul>
+<p>the next two posts are what i built on top of this: a python mcp server, and a rust terminal ui.</p></article><section class='box' id='comments' data-post='lms-login-mitmproxy'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>web: paper 2 - riverxia</title>
+<meta name="description" content="CSS attribute selectors meet Redis LRU eviction in a 500-point side-channel challenge.">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="katex/katex.min.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>web: paper 2</h1><p class='dim'>2026-03-22 <a class='tag' href='/blog/?tag=ctf'>ctf</a> <a class='tag' href='/blog/?tag=web'>web</a> <a class='tag' href='/blog/?tag=writeup'>writeup</a></p><article class='box'><h1>paper 2</h1>
+<p>500 points, @ehhthing. web app where you upload files and have a headless chrome bot visit them. bot sets a 32-char hex secret as an attribute on <code>&lt;body&gt;</code> and i need to steal it to get the flag from <code>/flag</code>. catch: <code>script-src 'none'</code> CSP, URLBlocklist blocks everything except the challenge origin. no js, no exfil to external servers. pure css side-channel.</p>
+<p>also this challenge made me realize i'm pansexual. anyways.</p>
+<p>server: bun + redis (512MB, <code>allkeys-lru</code>, <code>maxmemory-samples=5</code>). uploaded files live in redis with 10-min TTL. <code>/secret</code> renders <code>&lt;body secret="${secret}"&gt;PAYLOAD&lt;/body&gt;</code> where i control PAYLOAD. <code>/flag</code> uses <code>getdel</code> — one guess, 60-second expiry.</p>
+<h2>the idea</h2>
+<p>css attribute selectors can match the secret without js:</p>
+<pre class="codehilite"><code class="language-css">body[secret*=&quot;ab&quot;] #marker_ab { background: url(/paper/SOME_ID) }
+body[secret^=&quot;f&quot;]  #prefix_f  { background: url(/paper/OTHER_ID) }
+</code></pre>
+
+<p>matching selectors trigger http requests to load background images. non-matching ones don't. but since i can't exfil to external servers, i need to observe which requests chrome made using <em>only</em> the challenge server itself.</p>
+<p>enter redis LRU eviction.</p>
+<h2>the side-channel</h2>
+<p><code>allkeys-lru</code> samples 5 random keys when memory is full and evicts the least recently used. a key that was recently accessed has its LRU timestamp refreshed and survives. an untouched key stays old and gets evicted first.</p>
+<p>the attack:
+1. upload tiny marker files (100 bytes) for every bigram (<code>aa</code>...<code>ff</code>, 256 total), prefix char, suffix char, and trigram (<code>aaa</code>...<code>fff</code>, 4096 total). these are now the oldest keys.
+2. wait 10 seconds — LRU gap between markers and everything uploaded after.
+3. upload css/html: stylesheets with <code>body[secret*="XY"]</code> rules pointing at markers.
+4. flood redis with 4000 large (60KB) files. memory full.
+5. trigger the bot. chrome renders css, requests background-images for <em>matching</em> markers → refreshes their LRU timestamps.
+6. upload 5000 more large files. redis evicts the oldest — non-accessed markers.
+7. check which markers survived. surviving markers = bigrams/trigrams in the secret.</p>
+<h2>the details</h2>
+<h3>multiple copies for confidence</h3>
+<p>LRU with <code>maxmemory-samples=5</code> is probabilistic — recently-accessed keys can still get unlucky. upload 5 copies of each marker and require 3+ to survive. <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo stretchy="false">(</mo><mtext>false positive</mtext><mo stretchy="false">)</mo><mo>≈</mo><mn>0.15</mn><mi mathvariant="normal">%</mi></mrow><annotation encoding="application/x-tex">P(\text{false positive}) \approx 0.15\%</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.1389em;">P</span><span class="mopen">(</span><span class="mord text"><span class="mord">false positive</span></span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8056em;vertical-align:-0.0556em;"></span><span class="mord">0.15%</span></span></span></span> per bigram while tolerating ~5% per-copy loss.</p>
+<h3>iframe nesting</h3>
+<p>URLAllowlist only permits <code>https://web</code>. can't load external resources, but i can nest iframes within the challenge origin:</p>
+<pre class="codehilite"><code>entry page (/paper/ENTRY_ID)
+  → iframe: wrapper.html
+       → iframe: /secret?payload=&lt;link rel=stylesheet href=/paper/CSS_ID&gt;&lt;i id=bab&gt;&lt;/i&gt;...
+</code></pre>
+
+<p>17 iframes total: 5 for bigram copies, 12 for trigram chunks (350 trigrams per iframe to stay under 8KB payload limit).</p>
+<h3>euler path reconstruction</h3>
+<p>the 31 bigrams of a 32-char string form a directed graph where each bigram is an edge. the secret is an euler path through this graph. with detected prefix and suffix, enumerate all paths via DFS.</p>
+<p>multiple valid paths → trigram scoring. each candidate: +10 for each detected trigram, -100 for each absent. correct path scores ~300 (all 30 trigrams match).</p>
+<h3>algebraic edge recovery</h3>
+<p>sometimes i detect 29-30 bigrams instead of 30-31 (LRU noise). instead of brute-forcing:</p>
+<pre class="codehilite"><code class="language-python">bal = {node: out_degree - in_degree for each node}
+# target: bal[prefix] = +1, bal[suffix] = -1, rest = 0
+# nodes needing +adjustment → must be first char of added edge
+# nodes needing -adjustment → must be second char of added edge
+</code></pre>
+
+<p>typically 1-2 candidate edge sets, computed in microseconds.</p>
+<h2>solve</h2>
+<pre class="codehilite"><code class="language-python">#!/usr/bin/env python3
+MARKER_SIZE = 100    # tiny markers
+FLOOD_COUNT = 4000   # 4000 x 60KB = ~240MB flood
+EVICT_COUNT = 5000   # 5000 x 60KB = ~300MB eviction pressure
+N_COPIES    = 5      # 5 copies per bigram marker
+THRESHOLD   = 3      # require 3/5 to survive
+LRU_GAP     = 10     # 10s gap between markers and flood
+CHROME_WAIT = 15     # 15s for chrome to finish
+</code></pre>
+
+<p>full solver (~430 lines of python with <code>aiohttp</code>). uploads ~15,000 keys, triggers the bot, evicts, checks ~5,500 markers, reconstructs the secret, prints the flag. runs in 40-50 seconds — well within the 60-second TTL.</p>
+<h2>flag</h2>
+<pre class="codehilite"><code>$ python3 solve.py &quot;https://lonely-island.picoctf.net:58305&quot;
+
+[1/9] Uploading 5536 markers (100B each)...
+  5536/5536 OK (2.4s)
+
+[4/9] Triggering bot...
+  visiting!
+
+[6/9] Checking markers (28s since trigger)...
+  355/5536 alive
+  Bigrams: 30, Trigrams: 169
+
+[7/9] Reconstructing (29s since trigger, 31s left)...
+  pre=4 suf=c +['f1']: 2 paths, top=80
+
+[8/9] Submitting: 47d97442f16b0ff175bd621b23f463ac
+
+  picoCTF{i_l1ke_frames_on_my_canvas_953d5fff}
+</code></pre></article><section class='box' id='comments' data-post='5'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>a tour of all my dots (the wacky parts) - riverxia</title>
+<meta name="description" content="hyprland on asahi in lua, a quickshell ui with 5,700 lines of qml, a cielab k-means color pipeline, a custom sddm login screen with a perspective-matched clock on an airship display, lyrics piped from my forks of lazyspotify and lrcsnc, and a fork of tauon. a long walk through ~/.config.">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>a tour of all my dots (the wacky parts)</h1><p class='dim'>2026-10-25 <a class='tag' href='/blog/?tag=dotfiles'>dotfiles</a> <a class='tag' href='/blog/?tag=linux'>linux</a> <a class='tag' href='/blog/?tag=hyprland'>hyprland</a> <a class='tag' href='/blog/?tag=quickshell'>quickshell</a> <a class='tag' href='/blog/?tag=rice'>rice</a></p><article class='box'><h1>a tour of all my dots (the wacky parts)</h1>
+<p>i already wrote about <a href="nvim-is-the-goat.html">my neovim config</a>. that's one folder. <code>~/.config</code> on my laptop has well over two hundred, most of them kde and gtk leftovers i'm afraid to touch, and a smaller pile that i actually care about. this is the tour of that pile.</p>
+<p>the machine: an apple silicon laptop running <strong>asahi linux</strong>, with <strong>hyprland</strong> on top. a lot of existing configs assume an x86 box with a normal gpu, so a fair amount of what's below exists because i had to build it myself.</p>
+<p>the theme running through everything is neon genesis evangelion. the hyprland repo is literally called "EVA-00 // ASAHI". that's also why the login screen is the way it is, which i'll get to, because it's the part i'm proudest of.</p>
+<h2>1. hyprland, but in lua</h2>
+<p>the compositor config is not the usual <code>hyprland.conf</code>. it's <strong>lua</strong>: one <code>hyprland.lua</code> entry point and a folder of small modules.</p>
+<pre class="codehilite"><code>hyprland.lua
+modules/
+  hardware.lua    monitors
+  envvars.lua     wayland / xdg environment
+  autostart.lua   things that launch on login
+  graphics.lua    animations, blur, glow, borders, rounding
+  colors.lua      accent colors, overwritten by the wallpaper scripts
+  plugins.lua     hyprpm
+  binds.lua       every keybinding
+  rules.lua       window rules
+</code></pre>
+
+<p>about 400 lines total. the nice thing about lua is that i can share variables between modules and write actual logic instead of copy-pasting. the borders are a gradient (<code>rgba(5093e3ee)</code> to <code>rgba(f1afffee)</code> at 45 degrees), blue into lavender, which is the unit-00 palette i keep stealing from.</p>
+<p>the readme for it says i made it because i was "frustrated with how most setups are just a mix of other people's configs glued together", which is a very serious sentence to put on a repo about a pretty desktop.</p>
+<h2>2. the color pipeline (k-means in a color space that makes sense)</h2>
+<p>this is the thing under the whole desktop. i change the wallpaper and <strong>every color on the machine changes</strong>: window borders, the glow around windows, the bar, popups, the notification center, rofi, discord, the terminal, even fastfetch.</p>
+<p>most people use pywal for this. pywal works, but extracts colors naively and sometimes gives you muddy, low-contrast palettes. mine is a python script, <code>colorgen.py</code>, that:</p>
+<ol>
+<li>loads the wallpaper</li>
+<li>runs <strong>k-means clustering in CIELAB</strong>, a color space where distance roughly matches how different two colors <em>look</em> (rgb distance is a bad proxy for that)</li>
+<li>builds a full dark-theme palette with contrast checks</li>
+<li>caches the result by the md5 of the image, so a wallpaper you've used before is instant</li>
+<li>writes <code>~/.cache/wal/colors.json</code>, in a shape compatible with pywal and with quickshell</li>
+</ol>
+<p>then a small daemon watches <code>swww</code> (the wallpaper daemon) for changes, pushes the new colors to hyprland with <code>hyprctl keyword</code>, and tells everything else to reload. i also run <strong>matugen</strong> (material you colors) for the apps that want a material palette: it fills a template for discord's css and for rofi.</p>
+<p>the pipeline fans out into: hyprland borders, quickshell, <code>swaync-colors.sh</code> for the notification center stylesheet, <code>fastfetch-colors.sh</code> for my terminal flex screen, and the discord theme. one wallpaper, a dozen apps, no manual steps.</p>
+<p>a funny one: the daemon that watches for wallpaper changes isn't clever. it polls <code>swww query</code> <strong>every two seconds</strong> in a <code>while true</code> loop. it works and i'm not touching it.</p>
+<h2>3. quickshell: 5,700 lines of qml</h2>
+<p>my bar, popups, dashboard, notification center, power menu, wallpaper picker and lock-adjacent things are all <strong>quickshell</strong>: a toolkit for building shells in qml. the config is about <strong>5,750 lines of qml</strong>, and the readme for it opens with, in full:</p>
+<blockquote>
+<p>epic quickshell config
+trust guys</p>
+</blockquote>
+<p>it goes on to say "i really do not like glsl", which is funny, because the folder is full of glsl.</p>
+<p>some of what's in it:</p>
+<ul>
+<li><strong>a bar made of pills.</strong> each little widget (battery, wifi, bluetooth, vpn, brightness, calendar) is a <code>Pill</code> with its own popup.</li>
+<li><strong>a dashboard</strong> with a weather shader behind it.</li>
+<li><strong>a wallpaper picker</strong> that's the front end of the color pipeline above.</li>
+<li><strong>an oscilloscope.</strong> a python script reads the audio, a unix socket feeds the numbers to qml, and a fragment shader draws a scope, big or small, in time with the music.</li>
+<li><strong>a stats bridge.</strong> a tiny python daemon multiplexes system metrics over a unix socket so many widgets can read the same numbers without each one polling.</li>
+<li><strong>a notification center and toasts</strong>, backed by swaync's styling, recolored by the pipeline.</li>
+<li><strong>clipboard history</strong>, an mpris media popup, and a power menu.</li>
+</ul>
+<p>the shaders (<code>.frag</code> files compiled to <code>.qsb</code>) are a whole thing: a karaoke background, an album-art background, a glow behind the lyrics, a glow behind the media popup, a visualizer. it is, by my own readme, "a crazy over the top dashboard with unnecessary shaders", and there's a <code>quickshell.bak3</code> folder next to it with the old, less laggy version, in case i ever come to my senses.</p>
+<h2>4. the lyrics chain (four forks deep)</h2>
+<p>this is the part where it gets silly. i want synced lyrics everywhere: in my editor, on my desktop, in my media popup. none of the tools i wanted did it the way i wanted, so i forked them.</p>
+<ul>
+<li><strong>lazyspotify</strong> is a terminal spotify client. i forked it and added <strong>synced lyrics support</strong>. the daemon exposes the current line over a <strong>unix socket</strong> (<code>/tmp/lazyspotify-lyrics.sock</code>) as json: whether it's playing, and the previous, current and next lines.</li>
+<li><strong>lrcsnc</strong> is a tool that shows synced lyrics from <code>.lrc</code> files. my fork lives at <code>TogiFerretFerret/csync</code>, wired to the same idea.</li>
+<li><strong>quickshell</strong> has a <code>LyricsProvider</code> service that does <code>socat</code> against the lazyspotify socket and exposes <code>prev2</code>, <code>prev</code>, <code>current</code>, <code>next</code>, <code>next2</code> as plain properties. any widget can bind to those. the media popup shows three lines of lyrics, and there's a full <strong>karaoke overlay</strong> with shaders behind it.</li>
+<li><strong>neovim</strong> has the lualine plugin i mentioned in the nvim post, reading from <code>lrcsnc</code>, so the current lyric line sits in my statusline while i code.</li>
+</ul>
+<p>one song, four places, all in sync. i do not have a good reason for this.</p>
+<p>i also run a <strong>fork of tauon</strong>, a music player, with changes like hiding the client-side window buttons, extending transparency to every panel background, and live theme reload (via inotify, plus a <code>SIGUSR1</code> handler) so it picks up the wallpaper colors when they change. it has the whole upstream history, over five thousand commits, with mine on top.</p>
+<h2>5. the login screen, and the clock on the airship</h2>
+<p>the part i promised. my sddm (the login manager) theme is called <strong>nerv</strong>, and it's a still image from evangelion: the airship scene, with the display on the blimp.</p>
+<p>i wanted the <strong>time to appear on that display</strong>, as if it's part of the picture. a flat text label pasted on top of an image looks fake. the blimp's screen is seen at an angle, so the text has to be skewed to match.</p>
+<p>so the clock is <strong>perspective-matched</strong>. i found the four corners of the screen in the image, as fractions of the screen size:</p>
+<pre class="codehilite"><code>// BLIMP CLOCK: perspective-matched overlay on the airship display
+// Quad corners (calibrated):
+//   TL(0.570, 0.320)  TR(0.655, 0.319)
+//   BL(0.575, 0.385)  BR(0.6566, 0.3867)
+</code></pre>
+
+<p>the corners aren't a rectangle, which is the whole point. the clock element is positioned at the center of that quad (<code>x = width * 0.6153</code>, <code>y = height * 0.3526</code>), sized to fit it (8% of the width by 9% of the height), and then rotated in 3d:</p>
+<pre class="codehilite"><code class="language-qml">transform: Rotation {
+    axis { x: 0.04; y: 0.2; z: 0.0 }
+    angle: 15
+}
+</code></pre>
+
+<p>and the text itself is intentionally low-fi. it's an 18 pixel font with <strong>antialiasing and smoothing turned off</strong>, then scaled up by 2.5, so it comes out chunky and blocky like an old display:</p>
+<pre class="codehilite"><code class="language-qml">Text {
+    text: Qt.formatTime(new Date(), &quot;hh:mm&quot;)
+    font.pixelSize: 18
+    smooth: false
+    antialiasing: false
+    transform: Scale { xScale: pixelScale(2.5); yScale: pixelScale(2.5) }
+}
+</code></pre>
+
+<p>the result is a clock that sits on the blimp's screen at the correct angle, in pixels that match the artwork, and ticks over every minute. every time i log in, the airship tells me the time.</p>
+<p>the rest of the theme is a dark panel in the jetbrains mono nerd font. the background image is baked into the theme folder (there's a <code>bg-original.png</code> next to the edited <code>bg.png</code>, because i edit things and then regret it).</p>
+<p>there's a matching lock screen too. it lives in my hypr folder as a qml theme, shimmed in so the lock screen and the login screen look related.</p>
+<h2>6. the terminal side</h2>
+<ul>
+<li><strong>ghostty</strong> is my terminal, with 75% background opacity and 20 blur, and a <strong>custom glsl cursor shader</strong> that draws a hexagonal trail behind the cursor, built from signed distance fields for smooth edges. the shader is named <code>kitty.glsl</code> because i started from a kitty shader and rewrote it, and never renamed the file.</li>
+<li><strong>fish</strong> with the tide prompt. the repo is <code>TogiFerretFerret/fish-config</code>, 67 functions in <code>functions/</code>, and universal variables (where fish keeps anything set with <code>set -Ux</code>) are gitignored on purpose. the git ignore file has a comment about it. i have a few small helpers i use constantly:</li>
+<li><code>gitsic</code>: <code>git add .</code>, commit with "Currently Listening To: (song) - (artist)" from <code>playerctl</code>, push. (the nvim post has the story.)</li>
+<li><code>gitsick</code>: the same, but romanizes japanese titles through <code>kakasi</code> first.</li>
+<li><code>listening</code>: same idea for posting what i'm playing to discord.</li>
+<li><code>fpush</code>: opens a <strong>zenity dialog box</strong> to type the commit message, so i can commit from a keybind without a terminal.</li>
+<li><code>update_website</code>: <code>git add .</code>, commit "Site Update", push, then count ten dots on screen while cloudflare catches up. (this site now uses a <a href="website-is-a-makefile.html">makefile</a> instead, but the function remains for sentimental reasons.)</li>
+<li><strong>fastfetch</strong> gets a lot of attention. it has 374 files: a pile of numbered "segment" configs, python scripts for the layout, a script that prints what's playing, and the color script that recolors it from the wallpaper. the screenshot in the repo is a wide fastfetch with the palette synced to the background.</li>
+<li><strong>yazi</strong> is my file manager. i keep a <code>GUIDE.md</code> in the config as a cheat sheet "for nautilus switchers", with navigation keys, a fuzzy <code>z</code>, a frecent <code>Z</code> with zoxide, and <code>g</code> shortcuts like <code>gc</code> for <code>~/.config</code>.</li>
+</ul>
+<h2>7. mpv, and everything else</h2>
+<p><strong>mpv</strong> has a lot: <code>modernx</code> for a modern on-screen controller, <code>thumbfast</code> for seek thumbnails, <code>sponsorblock</code>, <code>autoloop</code>, an <code>autolyrics</code> script that fetches lyrics for whatever is playing, and about a dozen more small scripts. the base config is <a href="https://github.com/zydezu/mpvconfig">zydezu's mpvconfig</a>, which i started from and then kept pushing on. nearly all of the 10,000 lines in that folder are other people's scripts. i'm just the curator.</p>
+<p>and then, in no order:</p>
+<ul>
+<li><strong>rofi</strong> for launcher, clipboard picker and wallpaper picker, colors from matugen</li>
+<li><strong>swaync</strong> for notifications (7,000 lines, mostly css and icons)</li>
+<li><strong>waybar</strong> and <strong>wlogout</strong> from before quickshell took over, kept around</li>
+<li><strong>fcitx5 + mozc</strong> for typing japanese</li>
+<li><strong>cava</strong> for the audio visualizer, and a <code>cava-scope.conf</code> that feeds the oscilloscope</li>
+<li><strong>nushell</strong>, which i have and don't use</li>
+<li><strong>btop, lazygit, gh-dash, zathura, ncmpcpp, spotify-player, sptlrx</strong>, i have too many music tools, you can tell</li>
+<li>backup folders for hypr, waybar and swaync dated <code>20260406</code>, because i back up before big rewrites and never delete the backups</li>
+</ul>
+<h2>8. installing it (if you hate yourself)</h2>
+<p>the dots have an installer: <code>curl -s dots.riverxia.sh | bash</code>. it shallow-clones each component repo and <strong>symlinks it into <code>~/.config</code></strong>. anything already at the target is moved, never deleted, into a timestamped backup folder, and it doesn't use sudo or install packages. <code>--list</code> shows components, <code>--dry-run</code> changes nothing, <code>--only nvim,ghostty</code> picks a few.</p>
+<p>(read the script before you pipe anything to bash. including mine.)</p>
+<h2>what i actually like about all this</h2>
+<ol>
+<li><strong>the color pipeline is the glue.</strong> one change (the wallpaper) propagates to everything. that's what makes it feel like one system instead of fifty configs.</li>
+<li><strong>forks beat feature requests.</strong> lazyspotify, lrcsnc and tauon each got a small patch for the exact thing i wanted. my desktop is full of small patches on other people's projects.</li>
+<li><strong>small details are the whole point.</strong> an airship clock at the right angle is not useful. it's the reason i like logging in.</li>
+<li><strong>it's mine, and it's a mess.</strong> there are backup folders, a shader named after the wrong terminal and a poll loop running every two seconds. the readme says "trust guys". do not trust guys.</li>
+</ol></article><section class='box' id='comments' data-post='all-my-dots'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

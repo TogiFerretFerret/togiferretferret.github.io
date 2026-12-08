@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>crypto: white rabbit - riverxia</title>
+<meta name="description" content="Known-plaintext XOR crib attack on a fake PDF to recover a 16-byte repeating key.">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>crypto: white rabbit</h1><p class='dim'>2026-03-26 <a class='tag' href='/blog/?tag=ctf'>ctf</a> <a class='tag' href='/blog/?tag=crypto'>crypto</a> <a class='tag' href='/blog/?tag=writeup'>writeup</a></p><article class='box'><h1>white rabbit</h1>
+<p>metactf. i get <code>whiterabbit.pdf</code> (418,224 bytes). doesn't open as a pdf.</p>
+<h2>not a pdf</h2>
+<pre class="codehilite"><code class="language-bash">$ file whiterabbit.pdf
+whiterabbit.pdf: data
+
+$ xxd whiterabbit.pdf | head -3
+00000000: 4d64 272d 195d 4240 6216 4390 9abf e43a  Md'-.]B@b.C....:
+00000010: 5b3e 5361 5b0e 067e 540f 695d 2d09 4755  [&gt;Sa[..~T.i]-.GU
+00000020: 621b 200a 400d 001b 0f39 4c3c 181d 5243  b. .@....9L&lt;..RC
+</code></pre>
+
+<p>no <code>%PDF</code> magic bytes. encrypted with something.</p>
+<h2>known-plaintext xor crib</h2>
+<p>it's supposed to be a pdf, so the first 7 bytes are <code>%PDF-1.</code> (0x255044462d312e). xor ciphertext with that:</p>
+<pre class="codehilite"><code class="language-python">data = open('whiterabbit.pdf', 'rb').read()
+key_fragment = bytes(a ^ b for a, b in zip(data[:7], b'%PDF-1.'))
+print(key_fragment)  # b'h4ck4ll'
+</code></pre>
+
+<p>key starts with <code>h4ck4ll</code>. ok.</p>
+<h2>key length</h2>
+<p>index of coincidence spikes hard at length 16 (IC = 0.00545 vs ~0.004 baseline). kasiski says the same thing. 16 bytes.</p>
+<h2>recovering the full key</h2>
+<p>7 bytes down, 9 to go.</p>
+<ul>
+<li>byte 7: try each pdf version. <code>%PDF-1.4</code> gives <code>key[7] = 't'</code> → <code>h4ck4llt</code></li>
+<li>bytes 8-9: guess "th3" for "the" → decrypts to valid pdf structure. confirmed <code>key[8:10] = 'h3'</code></li>
+<li>bytes 10-15: cross-reference known pdf keywords at different offsets</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>offset</th>
+<th>decrypted</th>
+<th>expected</th>
+<th>key pos</th>
+<th>diff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>266</td>
+<td><code>v</code></td>
+<td><code>a</code> (/Pages)</td>
+<td>10</td>
+<td>0x17</td>
+</tr>
+<tr>
+<td>407322</td>
+<td><code>x</code></td>
+<td><code>o</code> (/Font)</td>
+<td>10</td>
+<td>0x17</td>
+</tr>
+<tr>
+<td>267</td>
+<td><code>}</code></td>
+<td><code>g</code> (/Pages)</td>
+<td>11</td>
+<td>0x1A</td>
+</tr>
+<tr>
+<td>407323</td>
+<td><code>t</code></td>
+<td><code>n</code> (/Font)</td>
+<td>11</td>
+<td>0x1A</td>
+</tr>
+<tr>
+<td>268</td>
+<td><code>-</code></td>
+<td><code>e</code> (/Pages)</td>
+<td>12</td>
+<td>0x48</td>
+</tr>
+</tbody>
+</table>
+<p>consistent diffs across independent offsets → <code>key[10:13] = 'cry'</code></p>
+<p>at this point the key is <code>h4ck4llth3cry...</code> which is obviously "hack all the crypto" in leet. so <code>h4ck4llth3cryp70</code>:</p>
+<pre class="codehilite"><code class="language-python">key = b'h4ck4llth3cryp70'
+dec = bytes(data[i] ^ key[i % 16] for i in range(len(data)))
+print(dec.count(b'%%EOF'))   # 1
+print(dec.count(b'/Pages'))  # 2
+print(dec.count(b'endobj'))  # 33
+</code></pre>
+
+<p>valid pdf. gg.</p>
+<h2>flag</h2>
+<pre class="codehilite"><code class="language-bash">$ pdftotext decrypted.pdf -
+Follow the White Rabbit
+
+Hacker Afterparty
+Third door on your left using
+the west entrance.
+Bring drinks, snacks, your laptop.
+Knock twice and whisper
+MetaCTF{1n_th3_d00r_v1a_x0r}
+</code></pre>
+
+<h2>solve script</h2>
+<pre class="codehilite"><code class="language-python">#!/usr/bin/env python3
+data = open('whiterabbit.pdf', 'rb').read()
+key = b'h4ck4llth3cryp70'
+dec = bytes(data[i] ^ key[i % 16] for i in range(len(data)))
+open('decrypted.pdf', 'wb').write(dec)
+</code></pre></article><section class='box' id='comments' data-post='6'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>

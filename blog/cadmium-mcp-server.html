@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>cadmium — an mcp server so an ai can read my school&#x27;s lms - riverxia</title>
+<meta name="description" content="a local, single-user mcp server that lets an ai assistant read my classes, assignments, grades and files and update assignment status and tasks. output in a compact text format that&#x27;s 40% to 99.9% smaller than the api&#x27;s json. built and live-tested against my real account in one day.">
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="top"><div class="logo"><a href="/">riverxia<span>.sh</span></a></div>
+<div class="marq"><span>welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting &#9733; welcome to riverxia.sh &#9733; CTF player &#9733; competitive programmer &#9733; osu! enjoyer &#9733; rust haver &#9733; thanks for visiting</span></div></div>
+<div class="frame">
+<aside>
+<div class="box"><h3>~ menu ~</h3><ul class="menu"><li><a class="" href="/">home</a></li><li><a class="on" href="/blog/">blog</a></li><li><a class="" href="/projects/">projects</a></li><li><a class="" href="/uses/">uses</a></li><li><a class="" href="/dots/">dots</a></li><li><a class="" href="/guestbook/">guestbook</a></li></ul></div>
+<div class="box"><h3>email me</h3><p class="mailme"><a href="mailto:river&#64;riverxia.sh">river&#64;riverxia.sh</a></p></div>
+<div class="box"><h3>elsewhere</h3><div class="btns"><a class="b88" style="background:#000;color:#fff" href="https://github.com/TogiFerretFerret">GitHub</a><a class="b88" style="background:#900;color:#fff" href="https://ctftime.org/user/249194">CTFtime</a><a class="b88" style="background:#e4a;color:#fff" href="https://osu.ppy.sh/users/34415790">osu!</a><a class="b88" style="background:#900;color:#fc9" href="https://archiveofourown.org/users/Riverxia">AO3</a></div></div>
+<div class="box mybtn"><h3>link to me</h3><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="/riverxia.png"><img src="/riverxia.gif" width="88" height="31" alt="riverxia.sh"></picture></p>
+<details><summary class="dim">copy the html</summary><textarea readonly rows="5" onfocus="this.select()">&lt;a href=&quot;https://riverxia.sh/&quot;&gt;&lt;img src=&quot;https://riverxia.sh/riverxia.gif&quot; width=&quot;88&quot; height=&quot;31&quot; alt=&quot;riverxia.sh&quot;&gt;&lt;/a&gt;</textarea></details></div>
+<div class="box"><h3>stats</h3><p class="cnt">you are visitor<br><b id="hits">???????</b></p></div>
+</aside>
+<main>
+<p><a href='/blog/'>&lt;&lt; back to blog</a></p><h1>cadmium — an mcp server so an ai can read my school&#x27;s lms</h1><p class='dim'>2026-09-30 <a class='tag' href='/blog/?tag=python'>python</a> <a class='tag' href='/blog/?tag=mcp'>mcp</a> <a class='tag' href='/blog/?tag=ai'>ai</a> <a class='tag' href='/blog/?tag=writeup'>writeup</a></p><article class='box'><h1>cadmium</h1>
+<p>after the <a href="lms-login-mitmproxy.html">login reverse-engineering</a>, i had a working client for my school's lms. the next obvious question: what if an ai assistant could use it?</p>
+<p>so i built cadmium, a local mcp server (stdio, single user, runs on my machine) that exposes my school's lms to an ai: classes, assignments, grades, the activity feed, files. and a few write actions.</p>
+<p>the live testing against my real account was the fun part.</p>
+<h2>what it does</h2>
+<p>21 tools:</p>
+<ul>
+<li><strong>read:</strong> <code>list_classes</code>, <code>get_class_info</code>, <code>get_assignments</code>, <code>get_assignment_details</code>, <code>get_assignment_center</code>, <code>get_activity_feed</code>, <code>list_class_topics</code>, <code>get_topic</code>, <code>get_announcements</code>, <code>list_class_files</code>, <code>list_school_files</code>, <code>get_roster</code>, <code>get_grades</code></li>
+<li><strong>files:</strong> <code>read_file</code> (text extraction), <code>download_file</code>, <code>view_file</code> (pdf pages as images), <code>print_file</code> (via <code>lpr</code>)</li>
+<li><strong>write:</strong> <code>set_assignment_status</code>, <code>create_task</code>, <code>update_task</code>, <code>delete_task</code></li>
+</ul>
+<p>a typical session goes like this:</p>
+<ol>
+<li>the assistant calls <code>get_assignment_center</code>. with no valid session, the server opens the sign-in page in my browser and returns "sign-in required, then retry".</li>
+<li>i sign in with google. a userscript posts the callback url to <code>127.0.0.1:8420</code>, and the session is saved to <code>~/.bromine-mcp/session.json</code> (mode 0600) and renewed silently from then on.</li>
+<li>the next call returns compact text, small enough to read in a chat.</li>
+<li>"mark the english as in-progress" calls <code>set_assignment_status</code>. "make a study task for tomorrow" calls <code>create_task</code>.</li>
+<li>for a file-submission assignment with no submission, asking to mark it completed is refused, with the reason.</li>
+</ol>
+<h2>how it works</h2>
+<ul>
+<li><strong>stack:</strong> python 3.14, the <code>mcp</code> 2.x sdk (<code>MCPServer</code>), <code>requests</code>, <code>pypdf</code>, <code>pypdfium2</code>, <code>pillow</code>. tests use <code>pytest</code> and <code>responses</code>. managed with <code>uv</code>.</li>
+<li><strong>layout:</strong> <code>server.py</code> (the tools, 423 lines), <code>apiwrapper.py</code> (typed api calls, 327), <code>authwrapper.py</code> (login, 231), <code>views.py</code> (projects raw api json into small dicts, 284), <code>lean.py</code> (the encoder, 119), <code>bb_login.py</code> (saved session, refresh, browser sign-in, 150), plus small <code>files.py</code>, <code>render.py</code>, <code>printing.py</code>, <code>capture_server.py</code> and <code>login.py</code>.</li>
+</ul>
+<p>every read tool runs the same pipeline: <code>apiwrapper</code> fetches the raw json, <code>views</code> keeps only the useful fields (strips html, turns the api's <code>-2147483648</code> sentinel into null), and <code>lean.encode</code> writes the text.</p>
+<p>that last step uses <strong>LEAN</strong>, a compact format <a href="https://github.com/fiialkod/lean-format">i was pointed to</a>: <code>key:value</code> lines and tab-separated tables like <code>name[n]:col&lt;TAB&gt;col</code>, with <code>T</code>/<code>F</code>/<code>_</code> for true/false/null. my encoder is encode-only. there's no decoder, since the only reader is the model.</p>
+<p>errors go through a decorator so a failure reaches the model as text instead of the sdk's useless bare "Error executing tool".</p>
+<h2>decisions</h2>
+<ul>
+<li><strong>project the data first, encode second.</strong> the raw assignment center response is 162,860 characters of json. the tool returns 1,264. most of the saving comes from deleting fields nobody needs, and LEAN is the cherry on top.</li>
+<li><strong>auto-login inside the tool call.</strong> the first failing call starts the browser sign-in instead of just failing. clients that can't show an elicitation prompt get "sign in, then retry". (i tried elicitation first, then removed it.)</li>
+<li><strong>safety rules in code, not just in a prompt.</strong> the client refuses to mark a file-submission assignment completed without a submission. i noticed this when i saw the history assignment was a file upload. task edits and deletes also refuse ids that aren't my own tasks.</li>
+<li><strong>printing: local pdfs inside <code>~/Downloads</code> only.</strong> i added an in-server approval prompt, then removed it ("i'll have that be something i set inside claude") and left approval to the client's permission settings.</li>
+<li><strong>an audit script instead of restarting the server.</strong> <code>scripts/audit_outputs.py</code> calls the tool functions directly and lints each output for leftover html, secret-looking words and always-null columns. i asked for it because i didn't want to keep restarting mcp stuff.</li>
+<li><strong>the name.</strong> aluminum (the frontend) plus bromine (the api client) is an explosion in chemistry. cadmium is what's in control rods: the part that keeps it controlled.</li>
+</ul>
+<h2>war stories</h2>
+<p><strong>1. fastmcp not found.</strong> <code>ModuleNotFoundError: No module named 'mcp.server.fastmcp'</code>, and the message went on to say this is mcp 2.x, where fastmcp was renamed. fix: use <code>MCPServer</code>, and set <code>structured_output=False</code> so results aren't wrapped as <code>{"result": ...}</code>.</p>
+<p><strong>2. imports in the wrong directory.</strong> <code>ModuleNotFoundError: No module named 'bb_login'</code> (and later <code>'server'</code>) whenever i ran tests or the audit script from somewhere else. fix: put the project root on <code>sys.path</code> in the script.</p>
+<p><strong>3. tool failures hid their message.</strong> the sdk showed only "Error executing tool ...", and the real reason (a 403, say) was swallowed. fix: a <code>ToolError</code> wrapper so the model sees the text. the test is called <code>test_tool_errors_reach_the_model_with_their_message</code>.</p>
+<p><strong>4. a stale cookie and an uncaught 403.</strong> in claude desktop, <code>get_assignment_center</code> failed with "Error executing tool", and underneath was <code>HTTP 403 ... {"Error":"Request authorization failed. Check your username &amp; passw...</code>. an expired session returned a 403 instead of a redirect and nothing handled it. fix: ask <code>userstatus.TokenValid</code>, treat anonymous contexts as expired, retry once after a headless refresh, and otherwise start the browser login.</p>
+<p><strong>5. claude desktop opened nothing.</strong> "about:blank in the wrong browser". desktop launches servers with a stripped environment (no display variables), so <code>xdg-open</code> failed with "no method available". fix: <code>bb_login.desktop_env()</code> fills <code>DISPLAY</code>, <code>WAYLAND_DISPLAY</code>, <code>DBUS_SESSION_BUS_ADDRESS</code> and friends from <code>systemctl --user show-environment</code>, and the retry message includes the url so i can open it by hand.</p>
+<p><strong>6. <code>lpr</code> rejected the file.</strong> <code>lpr failed (1): lpr: Error - unknown option "-".</code> the code passed <code>--</code> before the filename, and this <code>lpr</code> treats that as an option. drop the <code>--</code>. duplex now uses <code>-o sides=two-sided-long-edge</code>. (i haven't actually confirmed duplex on paper yet.)</p>
+<p><strong>7. the print approval dead end.</strong> <code>Error executing tool print_file: This client can't show an approval prompt, so nothing was printed.</code> the server tried to ask the client to confirm, and claude code doesn't support that kind of prompt. fix: removed it (see above).</p>
+<p><strong>8. an overbroad edit deleted the task methods.</strong> the 51-test suite caught it: <code>test_create_and_delete_task</code> and <code>test_update_task_preserves_fields_and_resolves_links</code> both failed with <code>AttributeError</code>. the methods were restored. this is why you write tests when an ai is editing your code.</p>
+<p><strong>9. things the first version got wrong,</strong> each fixed with a test: the assignment center's wrong status for items due today, text submissions not being shown (i'd asked "i submitted as text... can we see that?"), and leftover html and the int sentinel in outputs.</p>
+<h2>numbers</h2>
+<table>
+<thead>
+<tr>
+<th>thing</th>
+<th>value</th>
+<th>how</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>tools</td>
+<td>21</td>
+<td><code>grep -c '^@_tool' server.py</code></td>
+</tr>
+<tr>
+<td>tests</td>
+<td>51</td>
+<td><code>uv run pytest --collect-only -q</code></td>
+</tr>
+<tr>
+<td>python lines</td>
+<td>2,805 total (1,819 without tests and the audit script)</td>
+<td><code>wc -l</code></td>
+</tr>
+<tr>
+<td>assignment center, raw json</td>
+<td>162,860 chars</td>
+<td>measured live</td>
+</tr>
+<tr>
+<td>same, upcoming only, in LEAN</td>
+<td>1,264 chars (compact json of the same data: 2,047)</td>
+<td><code>get_assignment_center("upcoming")</code></td>
+</tr>
+<tr>
+<td>same, all buckets, in LEAN</td>
+<td>12,229 chars (compact json: 20,812)</td>
+<td><code>get_assignment_center("all")</code></td>
+</tr>
+<tr>
+<td><code>list_classes</code>, LEAN vs compact json</td>
+<td>671 vs 1,212</td>
+<td><code>list_classes()</code></td>
+</tr>
+<tr>
+<td>activity feed, raw json</td>
+<td>366,819 chars for 10 posts</td>
+<td>measured live</td>
+</tr>
+<tr>
+<td>same, in LEAN</td>
+<td>3,464 chars (compact json: 4,071)</td>
+<td><code>get_activity_feed()</code></td>
+</tr>
+</tbody>
+</table>
+<p>these are characters, not tokens (i never ran a tokenizer), and each is a single measurement on live data. "compact json" means the same projected data re-serialized, not the raw api response.</p>
+<h2>rough edges</h2>
+<ul>
+<li>it's one flat directory of modules, not a package.</li>
+<li>the output format has no decoder, so you can't pipe tool output into other programs.</li>
+<li>sign-in depends on the userscript and on port 8420 being free. two clients signing in at once can collide.</li>
+<li>duplex printing is untested on paper.</li>
+<li>it stays local-only. i have no plans to publish this one.</li>
+</ul>
+<p>if you want something on a nicer surface than a chat window, that's a later post: a rust library and a terminal ui for the same lms.</p></article><section class='box' id='comments' data-post='cadmium-mcp-server'><noscript>comments need javascript.</noscript></section>
+<footer><hr>this page is best viewed in anything, at any resolution.<br>hand-made, no trackers. js only for the visitor counter and blog comments. &copy; 2026 riverxia &middot; <a href="https://github.com/TogiFerretFerret/Profile-Website">source</a></footer>
+</main>
+</div>
+<script>(function(){var P="riverxia-dev-portfolio",K="AIzaSyC1dC4f5h8_WeOQnvrblH3VJ8pdeU4Iey4",
+D="projects/"+P+"/databases/(default)/documents",U="https://firestore.googleapis.com/v1/",el=document.getElementById("hits");
+function show(n){el.textContent=String(n).padStart(7,"0")}
+function seen(){try{return sessionStorage.getItem("hit")}catch(x){return 1}}
+function mark(){try{sessionStorage.setItem("hit","1")}catch(x){}}
+if(seen()){fetch(U+D+"/counters/visits?key="+K).then(function(r){return r.json()}).then(function(d){show(d.fields.count.integerValue)}).catch(function(){})}
+else{fetch(U+D+":commit?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[{transform:{document:D+"/counters/visits",fieldTransforms:[{fieldPath:"count",increment:{integerValue:"1"}}]}}]})})
+.then(function(r){return r.json()}).then(function(d){show(d.writeResults[0].transformResults[0].integerValue);mark()}).catch(function(){})}})();</script>
+<script type="module" src="comments.js"></script>
+</body></html>
