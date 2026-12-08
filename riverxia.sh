@@ -72,8 +72,6 @@ TEXT_2='## ctf teams
 * Science Bowl MS 2024 - 9th place.'
 TEXT_3='## projects
 
-* aimrpg (in development) - indie game i'"'"'m lead dev on. someone else'"'"'s project, i run the dev side. stack: Go, Postgres [website: https://aimrpg.com] [steam: https://store.steampowered.com/app/4947810]
-
 * cctf.rs (2026) - CTFd rebuilt from scratch in Rust. hand-rolled SMTP/JWT, rhai scripting, per-team k8s instancing. stack: Rust, Kubernetes [repo: https://github.com/TogiFerretFerret/cctf.rs] [writeup: https://togiferretferret.github.io/blog/cctf-rs]
 
 * Prosody Writer (2026) - realtime poetry editor: live stress, meter, rhyme, sound devices and form detection. an incremental DP over the full Prosodic library, so scansion never enumerates pronunciations. stack: Python, FastAPI, Prosodic, JavaScript [repo: https://github.com/TogiFerretFerret/prosody-writer] [writeup: https://togiferretferret.github.io/blog/prosody-writer]
